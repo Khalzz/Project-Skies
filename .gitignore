@@ -18,3 +18,8 @@ settings/bindings.ron
 
 # Snapshot of the drag model before the tail / fuselage / parasitic change.
 drag-polar-before/
+
+# Isla de Pascua map (Blender sources, exports, textures) - kept out of git for now
+assets/models/Maps/isla de pascua/
+assets/models/Maps/Isla de pascua.blend
+assets/models/Maps/Isla de pascua.blend1

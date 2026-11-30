@@ -18,12 +18,14 @@ pub struct HeadMotionTuning {
     pub max_input_g: f32,          // keeps a crash's spikes from flinging it
 }
 
+// Half the reactions it was first tuned with (0.04/0.06 m, 6/10°, 0.04/0.06 m, 0.12/0.15 m, 0.75/4°),
+// which threw the head around too much
 pub const HEAD_MOTION: HeadMotionTuning = HeadMotionTuning {
-    side_shift: (0.04, 0.06),
-    side_roll: (6.0, 10.0),
-    accelerating: (0.04, 0.06),
-    decelerating: (0.12, 0.15),
-    pitch: (0.75, 4.0),
+    side_shift: (0.02, 0.03),
+    side_roll: (3.0, 5.0),
+    accelerating: (0.02, 0.03),
+    decelerating: (0.06, 0.075),
+    pitch: (0.375, 2.0),
     spring_frequency_hz: 3.0,
     spring_damping: 0.5,
     max_input_g: 9.0,

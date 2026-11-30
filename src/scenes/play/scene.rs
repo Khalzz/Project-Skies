@@ -16,6 +16,7 @@ use crate::scenes::play_old::flight_manager::flight_manager as FlightManager;
 
 use nalgebra::Vector3;
 use pankarta_software::prelude::*;
+use sdl2::sys::KeyCode;
 
 use super::battleground::battleground::Battleground;
 use super::ui;
@@ -162,12 +163,8 @@ impl Play {
                 BattleUnit::Aircraft {
                     unit: Aircraft::f16(),
                 },
-                Transform3D {
-                    // Resting on its gear, so it starts still instead of falling onto the runway
-                    position: on_runway(300.0, -12.0, GEAR_HEIGHT),
-                    rotation: runway_heading(),
-                    ..Default::default()
-                },
+                // Parked on the taxiway right of the runway, on its gear
+                parked(PARKING[0]),
                 Coalition::Blue,
             )
             .unwrap();
@@ -179,12 +176,8 @@ impl Play {
                 BattleUnit::Aircraft {
                     unit: Aircraft::f16(),
                 },
-                Transform3D {
-                    // Resting on its gear, so it starts still instead of falling onto the runway
-                    position: on_runway(300.0, 12.0, GEAR_HEIGHT),
-                    rotation: runway_heading(),
-                    ..Default::default()
-                },
+                // Parked on the taxiway right of the runway, on its gear
+                parked(PARKING[2]),
                 Coalition::Blue,
             )
             .unwrap();
@@ -196,12 +189,8 @@ impl Play {
                 BattleUnit::Aircraft {
                     unit: Aircraft::f16(),
                 },
-                Transform3D {
-                    // Resting on its gear, so it starts still instead of falling onto the runway
-                    position: on_runway(320.0, 0.0, GEAR_HEIGHT),
-                    rotation: runway_heading(),
-                    ..Default::default()
-                },
+                // Parked on the taxiway right of the runway, on its gear
+                parked(PARKING[1]),
                 Coalition::Blue,
             )
             .unwrap();
@@ -285,6 +274,27 @@ fn runway_heading() -> UnitQuaternion<f32> {
     UnitQuaternion::face_towards(&-forward, &up)
 }
 
+const PARKING: [(f32, f32); 3] = [(860.0, 94.28), (890.0, 94.60), (920.0, 94.93)];
+const PARKING_ACROSS: f32 = 152.0; // m out from the runway's centreline: at the back, the nozzle (3.65 m behind the origin) ~2 m off the edge (158 m)
+const PARKING_GRADE: (f32, f32) = (0.0168, 0.0108); // rise per meter: along the runway, away from it
+
+// Parked at `(along, surface height)`, settled on its gear, nose toward the runway
+fn parked((along, surface): (f32, f32)) -> Transform3D {
+    let forward = (RUNWAY_EAST - RUNWAY_WEST).normalize();
+    let level = Vector3::new(forward.x, 0.0, forward.z).normalize();
+    let right = forward.cross(&Vector3::y()).normalize();
+    let up = (Vector3::y() - level * PARKING_GRADE.0 - right * PARKING_GRADE.1).normalize();
+    let mut position = on_runway(along, PARKING_ACROSS, 0.0);
+    position.y = surface;
+    // Toward the runway (-right), along the taxiway's slope
+    let nose = (-right - up * up.dot(&-right)).normalize();
+    Transform3D {
+        position: position + up * GEAR_HEIGHT,
+        rotation: UnitQuaternion::face_towards(&-nose, &up),
+        ..Default::default()
+    }
+}
+
 impl SceneBehaviour for Play {
     fn update(&mut self, scene: &mut Scene, app: &mut App, _ctx: &mut FrameContext) {
         // Its data.ron's edits, live; and every aircraft's name over it.
@@ -300,6 +310,23 @@ impl SceneBehaviour for Play {
         if app.input.is_action_just_pressed("toggle_colliders_debug") {
             let physics = &mut app.renderer.debug.physics;
             physics.colliders = !physics.colliders;
+        }
+
+        // Space: the camera looks at the next unit (the player stays the one flown)
+        if app.input.is_just_pressed(InputSource::key(Key::F10)) {
+            let units = self.battleground.get_units();
+            if let Some(camera) = scene
+                .get_node_mut("Camera")
+                .and_then(|node| node.get_behavior_mut::<Camera>())
+            {
+                let current = camera
+                    .following()
+                    .and_then(|id| units.iter().position(|unit| unit == id));
+                let next = current.map_or(0, |index| (index + 1) % units.len());
+                if let Some(id) = units.get(next) {
+                    camera.follow(id);
+                }
+            }
         }
     }
 

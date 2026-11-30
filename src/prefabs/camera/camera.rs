@@ -50,7 +50,8 @@ impl Camera {
     pub fn new(player_id: &str) -> Self {
         Self {
             node_to_follow: Some(player_id.to_string()),
-            kind: CameraKind::ThirdPerson,
+            // The pilot's eye to begin with (F1); F2 third person, F3 cinematic
+            kind: CameraKind::FirstPerson,
             index: 0,
             yaw: 0.0,
             pitch: 0.0,
@@ -59,7 +60,8 @@ impl Camera {
             mouse: Vector2::zeros(),
             head: HeadMotion::new(),
             cockpit_look: Vector2::zeros(),
-            view_pitch: 0.0,
+            // Already at the setting, so the cockpit doesn't start by tilting to it
+            view_pitch: GAME_SETTINGS.lock().unwrap().cockpit_view_pitch_deg,
         }
     }
 
@@ -71,6 +73,13 @@ impl Camera {
     // The node it's looking at
     pub fn following(&self) -> Option<&str> {
         self.node_to_follow.as_deref()
+    }
+
+    // Looks at `id` instead, in the same view: the third person orbit starts again behind it
+    pub fn follow(&mut self, id: &str) {
+        self.node_to_follow = Some(id.to_string());
+        self.index = 0;
+        self.placed = false;
     }
 
     pub fn prefab(self, scene: &Scene) -> Node {

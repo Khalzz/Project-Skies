@@ -76,4 +76,8 @@ impl Battleground {
         }
         self.player_id = Some(id.to_string());
     }
+
+    pub fn get_units(&mut self) -> Vec<String> {
+        self.units.clone()
+    }
 }

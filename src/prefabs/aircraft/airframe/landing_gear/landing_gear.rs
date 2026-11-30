@@ -169,6 +169,11 @@ impl LandingGear {
         self.grounded
     }
 
+    // The nose wheel steering engaged (the AR/NWS light)
+    pub fn nws_engaged(&self) -> bool {
+        self.nose_steering.is_some()
+    }
+
     pub fn lever(&self) -> GearLever {
         self.gear_lever
     }

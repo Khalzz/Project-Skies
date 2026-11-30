@@ -1,0 +1,14 @@
+// lamp_mask.wgsl's settings - cockpit indicator lamps (see prefabs/aircraft/avionics/lamps.rs, which
+// sets which are lit).
+(
+    kind: Surface,
+    params: {
+        // The lamp drawn in each channel of the face's mask: its colour (rgb, linear) and how lit it
+        // is (a: 0 off .. 1 on)
+        "red": (1.0, 0.0, 0.0, 0.0),
+        "green": (0.0, 1.0, 0.0, 0.0),
+        "blue": (0.0, 0.0, 1.0, 0.0),
+        // Undoes the export's emissive factor (0.5, the Blender emission's), so a mask channel reads 0..1
+        "mask_gain": 2.0,
+    },
+)

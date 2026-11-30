@@ -2,6 +2,7 @@ use pankarta_software::prelude::*;
 
 use crate::prefabs::aircraft::airframe::Airframe;
 use crate::prefabs::aircraft::avionics::avionics::Avionics;
+use crate::prefabs::aircraft::flight_controls::controls::gear::GearLever;
 use crate::prefabs::aircraft::flight_controls::flight_controls::FlightControls;
 use crate::prefabs::aircraft::powerplant::powerplant::Powerplant;
 use crate::prefabs::aircraft::powerplant::EngineRole;
@@ -147,6 +148,7 @@ impl Behavior for Aircraft {
             self.airframe.landing_gear.place_wheels(model, 14.0);
             self.airframe.place_surfaces(model);
             self.powerplant.place_flames(model, app.time.delta_time);
+            self.avionics.place(model);
         }
 
         if !self.debug {
@@ -178,7 +180,9 @@ impl Behavior for Aircraft {
             let grounded = self.airframe.landing_gear.grounded();
             self.sensors.measure(body, &atmosphere, grounded, dt);
         }
-        self.avionics.update(&self.sensors);
+        let gear_down = self.airframe.landing_gear.lever() == GearLever::Down;
+        let nws = self.airframe.landing_gear.nws_engaged();
+        self.avionics.update(&self.sensors, gear_down, nws);
         let commands = self.flight_controls.commands(&self.sensors, dt);
         self.airframe.command(&commands, dt);
         self.flight_controls
