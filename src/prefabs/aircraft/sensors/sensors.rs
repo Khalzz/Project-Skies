@@ -5,12 +5,19 @@
 */
 
 use nalgebra::{UnitQuaternion, Vector3};
+use pankarta_software::physics::PhysicsWorld;
 use rapier3d::prelude::RigidBody;
 
 use crate::prefabs::world::atmosphere::Atmosphere;
 
 const GRAVITY: f32 = 9.80665;
 const INERTIAL_FILTER: f32 = 0.06; // seconds the gyros and accelerometers are smoothed over
+
+// The radar altimeter: its reach (50,000 ft, the CARA's), how far banked or pitched it still reads (degrees), and
+// how far under the jet's origin its zero is: the wheels' bottoms with the struts out (the legs' 2.2 m)
+const RADAR_ALTIMETER_RANGE: f32 = 15_240.0;
+const RADAR_ALTIMETER_LIMIT: f32 = 60.0;
+const RADAR_ALTIMETER_ZERO: f32 = 2.2;
 
 // The standard day the altimeter (on 29.92 inHg) and the airspeed indicator are calibrated to
 const STANDARD_PRESSURE: f32 = 101_325.0; // Pa
@@ -42,6 +49,9 @@ pub struct Sensors {
     pub lateral_g: f32,        // g felt toward the right
     pub longitudinal_g: f32,   // g felt forward: + speeding up
     pub weight_on_wheels: bool,
+    // The radar altimeter: m from the wheels straight down to the ground or the sea; None past its reach or
+    // banked/pitched past its beam
+    pub radar_altitude: Option<f32>,
     last_velocity: Option<Vector3<f32>>,
 }
 
@@ -67,6 +77,7 @@ impl Default for Sensors {
             lateral_g: 0.0,
             longitudinal_g: 0.0,
             weight_on_wheels: false,
+            radar_altitude: None,
             last_velocity: None,
         }
     }
@@ -128,6 +139,29 @@ impl Sensors {
             None => 1.0,
         };
         self.last_velocity = Some(velocity);
+    }
+
+    /*
+        The radar altimeter (the F-16's CARA): the height over whatever is under the jet, land or sea, not over
+        the sea like the altimeter. Its antennas look down from the belly, so past RADAR_ALTIMETER_LIMIT of bank
+        or pitch the beam misses the ground below and it reads nothing. Zeroed at the wheels, like the real one,
+        so it reads 0 on the runway. Call after `measure` (it uses this step's bank and pitch).
+    */
+    pub fn measure_radar_altitude(&mut self, id: &str, physics: &PhysicsWorld, atmosphere: &Atmosphere) {
+        self.radar_altitude = None;
+        if self.bank.abs() > RADAR_ALTIMETER_LIMIT || self.pitch.abs() > RADAR_ALTIMETER_LIMIT {
+            return;
+        }
+        let Some(body) = physics.body(id) else { return };
+        let origin = *body.translation();
+        let over_sea = origin.y - atmosphere.sea_level;
+        let over_ground = physics
+            .cast_ray(origin, -Vector3::y(), RADAR_ALTIMETER_RANGE, Some(id))
+            .map(|hit| hit.distance);
+        let below = over_ground.map_or(over_sea, |ground| ground.min(over_sea));
+        if below <= RADAR_ALTIMETER_RANGE {
+            self.radar_altitude = Some((below - RADAR_ALTIMETER_ZERO).max(0.0));
+        }
     }
 }
 

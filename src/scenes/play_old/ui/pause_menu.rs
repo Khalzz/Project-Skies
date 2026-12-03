@@ -69,16 +69,40 @@ pub(super) fn spawn(scene: &mut Scene, app: &mut App) {
         .set_position(PositionValue::Start(40.0), PositionValue::Center(0.0))
         .set_background_color(UiColor::TRANSPARENT)
         .set_child("title", label("Paused").set_font_size(50.0))
-        .set_child("Resume", with_left_accent(button("Resume", |ui, app| close_pause_menu(ui, app)).set_size(SizeValue::Grow, SizeValue::Fit)))
-        .set_child("Restart", with_left_accent(button("Restart", |ui, app| {
-            close_pause_menu(ui, app);
-            app.scene_manager.open_scene("playing");
-        }).set_size(SizeValue::Grow, SizeValue::Fit)))
-        .set_child("Settings", with_left_accent(button("Settings", |ui, app| show_pause_panel(ui, app, SETTINGS)).set_size(SizeValue::Grow, SizeValue::Fit)))
-        .set_child("MainMenu", with_left_accent(button("Back to Main Menu", |ui, app| {
-            close_pause_menu(ui, app);
-            app.scene_manager.open_scene("main_menu");
-        }).set_size(SizeValue::Grow, SizeValue::Fit)));
+        .set_child(
+            "Resume",
+            with_left_accent(
+                button("Resume", |ui, app| close_pause_menu(ui, app))
+                    .set_size(SizeValue::Grow, SizeValue::Fit),
+            ),
+        )
+        .set_child(
+            "Restart",
+            with_left_accent(
+                button("Restart", |ui, app| {
+                    close_pause_menu(ui, app);
+                    app.scene_manager.open_scene("playing");
+                })
+                .set_size(SizeValue::Grow, SizeValue::Fit),
+            ),
+        )
+        .set_child(
+            "Settings",
+            with_left_accent(
+                button("Settings", |ui, app| show_pause_panel(ui, app, SETTINGS))
+                    .set_size(SizeValue::Grow, SizeValue::Fit),
+            ),
+        )
+        .set_child(
+            "MainMenu",
+            with_left_accent(
+                button("Back to Main Menu", |ui, app| {
+                    close_pause_menu(ui, app);
+                    app.scene_manager.open_scene("main_menu");
+                })
+                .set_size(SizeValue::Grow, SizeValue::Fit),
+            ),
+        );
     let menu = ui_layers::screen_root()
         .set_child("Backdrop", main_menu_ui::backdrop())
         .set_child("Buttons", buttons);
@@ -86,7 +110,8 @@ pub(super) fn spawn(scene: &mut Scene, app: &mut App) {
     scene.ui_on_top(PAUSE_MENU);
     scene.set_ui_visible(PAUSE_MENU, false);
 
-    let settings = main_menu_ui::settings_ui(app, |ui, app| show_pause_panel(ui, app, BUTTONS)).active(false);
+    let settings =
+        main_menu_ui::settings_ui(app, |ui, app| show_pause_panel(ui, app, BUTTONS)).active(false);
     ui_layers::add(scene, app, SETTINGS, settings);
     // Over the backdrop.
     if let Some(layer) = scene.ui_layer(SETTINGS) {

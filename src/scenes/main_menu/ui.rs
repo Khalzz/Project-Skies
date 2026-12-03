@@ -1,19 +1,26 @@
-use std::sync::Mutex;
 use crate::ext::ui_layers::{self, click, ClickUi, GameUi};
 use pankarta_software::prelude::Scene;
+use std::sync::Mutex;
 
 use serde::Deserialize;
 
-use pankarta_software::app::App;
-use crate::ext::input::InputExt;
-use pankarta_software::ui::color::{Fill, UiColor};
-use crate::game_settings::{GameSettings, HeadTrackingSource, COCKPIT_VIEW_PITCH_MAX, GAME_SETTINGS, HEAD_G_REACTION_MAX};
-use crate::head_tracking;
-use pankarta_software::ui::ui_node::UiNode;
-use pankarta_software::ui::ui_transform::{Anchor, BorderEdges, Orientation, PositionValue, SizeValue};
-use crate::selected_level::{SelectedLevel, SELECTED_LEVEL};
-use crate::ui::{button, label, main_fade_gradient, set_slider, set_toggle_switch, slider, slider_fraction_at, toggle_switch, with_left_accent};
 use super::rebind_modal;
+use crate::ext::input::InputExt;
+use crate::game_settings::{
+    GameSettings, HeadTrackingSource, COCKPIT_VIEW_PITCH_MAX, GAME_SETTINGS, HEAD_G_REACTION_MAX,
+};
+use crate::head_tracking;
+use crate::selected_level::{SelectedLevel, SELECTED_LEVEL};
+use crate::ui::{
+    button, label, main_fade_gradient, set_slider, set_toggle_switch, slider, slider_fraction_at,
+    toggle_switch, with_left_accent,
+};
+use pankarta_software::app::App;
+use pankarta_software::ui::color::{Fill, UiColor};
+use pankarta_software::ui::ui_node::UiNode;
+use pankarta_software::ui::ui_transform::{
+    Anchor, BorderEdges, Orientation, PositionValue, SizeValue,
+};
 
 const SETTINGS_TABS: [&str; 4] = ["Video", "Controller", "Audio", "Head Tracking"];
 const CONNECTED_COLOR: UiColor = UiColor::Rgb(80, 220, 120);
@@ -28,7 +35,8 @@ const CHIP_TEXT: UiColor = UiColor::Rgb(220, 220, 220);
 static SELECTED_CONTROLLER: Mutex<Option<String>> = Mutex::new(None);
 
 #[cfg(windows)]
-const HEAD_SOURCES: [HeadTrackingSource; 2] = [HeadTrackingSource::TrackIr, HeadTrackingSource::OpenTrack];
+const HEAD_SOURCES: [HeadTrackingSource; 2] =
+    [HeadTrackingSource::TrackIr, HeadTrackingSource::OpenTrack];
 #[cfg(not(windows))]
 const HEAD_SOURCES: [HeadTrackingSource; 1] = [HeadTrackingSource::OpenTrack];
 const SETTINGS_BACKDROP: UiColor = UiColor::Rgba(0, 0, 0, 250);
@@ -54,7 +62,11 @@ fn show_panel(ui: &mut impl GameUi, app: &mut App, id: &str) {
         // sidebar+content layout that a flat backdrop reads better than the
         // main menu's left-to-transparent gradient repeating behind it.
         let dark_panel = id == "Settings" || id == "Play Select";
-        let color = if dark_panel { Fill::Solid(SETTINGS_BACKDROP) } else { main_fade_gradient() };
+        let color = if dark_panel {
+            Fill::Solid(SETTINGS_BACKDROP)
+        } else {
+            main_fade_gradient()
+        };
         let blur = if dark_panel { SETTINGS_BLUR } else { 0.0 };
         backdrop.update_style(|s| s.set_background_color(color).set_background_blur(blur));
     }
@@ -72,8 +84,16 @@ fn open_settings_section(ui: &mut impl GameUi, app: &mut App, id: &str) {
         }
         if let Some(button) = ui.ui_node(&format!("Settings/List/{tab_id}")) {
             let selected = tab_id == id;
-            let border = if selected { UiColor::WHITE } else { UiColor::TRANSPARENT };
-            let text = if selected { UiColor::WHITE } else { UiColor::Rgb(200, 200, 200) };
+            let border = if selected {
+                UiColor::WHITE
+            } else {
+                UiColor::TRANSPARENT
+            };
+            let text = if selected {
+                UiColor::WHITE
+            } else {
+                UiColor::Rgb(200, 200, 200)
+            };
             button.update_style(|style| style.set_border_color(border).set_text_color(text));
         }
     }
@@ -82,7 +102,11 @@ fn open_settings_section(ui: &mut impl GameUi, app: &mut App, id: &str) {
 /// A `with_left_accent` button sized for a sidebar row - `button()`'s own
 /// default padding, same height as the main menu's own top-level Play/
 /// Settings/Quit buttons (see `build`), not overridden to something taller.
-pub(crate) fn sidebar_button(app: &mut App, text: &str, on_click: impl FnMut(&mut ClickUi, &mut App) + 'static) -> UiNode {
+pub(crate) fn sidebar_button(
+    app: &mut App,
+    text: &str,
+    on_click: impl FnMut(&mut ClickUi, &mut App) + 'static,
+) -> UiNode {
     with_left_accent(button(text, on_click).set_size(SizeValue::Grow, SizeValue::Fit))
 }
 
@@ -93,7 +117,9 @@ pub(crate) fn sidebar_button(app: &mut App, text: &str, on_click: impl FnMut(&mu
 /// sidebar below: Title/tabs stay pinned to the top, "Back" gets pushed all
 /// the way down to the bottom instead of floating in the middle of the column.
 pub fn grow_spacer() -> UiNode {
-    UiNode::container().set_size(SizeValue::Grow, SizeValue::Grow).set_background_color(UiColor::TRANSPARENT)
+    UiNode::container()
+        .set_size(SizeValue::Grow, SizeValue::Grow)
+        .set_background_color(UiColor::TRANSPARENT)
 }
 
 /// Settings opens on a list of names. Choosing one shows that section to the
@@ -103,13 +129,17 @@ pub fn grow_spacer() -> UiNode {
 /// The section pages stay direct children of "Settings/Content/{tab}", which
 /// is what the slider, toggle and controller rows look up. Safe across scenes
 /// because only one scene's UI tree is alive at a time.
-pub(crate) fn settings_ui(app: &mut App, on_back: impl FnMut(&mut ClickUi, &mut App) + 'static) -> UiNode {
+pub(crate) fn settings_ui(
+    app: &mut App,
+    on_back: impl FnMut(&mut ClickUi, &mut App) + 'static,
+) -> UiNode {
     UiNode::container()
         .set_orientation(Orientation::Horizontal)
         .set_background_color(UiColor::TRANSPARENT)
         .set_size(SizeValue::Grow, SizeValue::Grow)
         .set_child_anchor(Anchor::Start, Anchor::Start)
-        .set_child("List",
+        .set_child(
+            "List",
             UiNode::container()
                 .set_orientation(Orientation::Vertical)
                 .set_background_color(UiColor::TRANSPARENT)
@@ -117,26 +147,55 @@ pub(crate) fn settings_ui(app: &mut App, on_back: impl FnMut(&mut ClickUi, &mut 
                 .set_padding([60.0, 60.0, 40.0, 40.0])
                 .set_child_anchor(Anchor::Start, Anchor::Start)
                 .set_gap(8.0)
-                .set_child("Title", label("Settings").set_font_size(32.0).set_text_color(UiColor::WHITE))
-                .set_child("Controller", sidebar_button(app, "Controller", |ui, app| open_settings_section(ui, app, "Controller")))
-                .set_child("Video", sidebar_button(app, "Video", |ui, app| open_settings_section(ui, app, "Video")))
-                .set_child("Audio", sidebar_button(app, "Audio", |ui, app| open_settings_section(ui, app, "Audio")))
-                .set_child("Head Tracking", sidebar_button(app, "Head Tracking", |ui, app| open_settings_section(ui, app, "Head Tracking")))
+                .set_child(
+                    "Title",
+                    label("Settings")
+                        .set_font_size(32.0)
+                        .set_text_color(UiColor::WHITE),
+                )
+                .set_child(
+                    "Controller",
+                    sidebar_button(app, "Controller", |ui, app| {
+                        open_settings_section(ui, app, "Controller")
+                    }),
+                )
+                .set_child(
+                    "Video",
+                    sidebar_button(app, "Video", |ui, app| {
+                        open_settings_section(ui, app, "Video")
+                    }),
+                )
+                .set_child(
+                    "Audio",
+                    sidebar_button(app, "Audio", |ui, app| {
+                        open_settings_section(ui, app, "Audio")
+                    }),
+                )
+                .set_child(
+                    "Head Tracking",
+                    sidebar_button(app, "Head Tracking", |ui, app| {
+                        open_settings_section(ui, app, "Head Tracking")
+                    }),
+                )
                 .set_child("BackSpacer", grow_spacer())
-                .set_child("Back", sidebar_button(app, "Back", on_back))
+                .set_child("Back", sidebar_button(app, "Back", on_back)),
         )
-        .set_child("Divider",
+        .set_child(
+            "Divider",
             UiNode::container()
                 .set_size(SizeValue::Pixels(1.0), SizeValue::Grow)
-                .set_background_color(UiColor::Rgba(255, 255, 255, 40)))
-        .set_child("Content",
+                .set_background_color(UiColor::Rgba(255, 255, 255, 40)),
+        )
+        .set_child(
+            "Content",
             UiNode::container()
                 .set_background_color(UiColor::TRANSPARENT)
                 .set_size(SizeValue::Grow, SizeValue::Grow)
                 .set_padding([60.0, 60.0, 30.0, 30.0])
                 .set_child_anchor(Anchor::Start, Anchor::Start)
                 .set_gap(20.0)
-                .set_child("Controller",
+                .set_child(
+                    "Controller",
                     UiNode::container()
                         .set_orientation(Orientation::Vertical)
                         .set_background_color(UiColor::TRANSPARENT)
@@ -146,14 +205,27 @@ pub(crate) fn settings_ui(app: &mut App, on_back: impl FnMut(&mut ClickUi, &mut 
                         // tall List's own content ends up being.
                         .set_size(SizeValue::Grow, SizeValue::Grow)
                         .set_gap(20.0)
-                        .set_child("Title", label("Controller").set_font_size(26.0).set_text_color(UiColor::WHITE))
+                        .set_child(
+                            "Title",
+                            label("Controller")
+                                .set_font_size(26.0)
+                                .set_text_color(UiColor::WHITE),
+                        )
                         .set_child("List", controller_settings_list(app))
                         .set_child("Actions", controller_action_buttons(app))
-                        .active(false))
+                        .active(false),
+                )
                 .set_child("Video", video_settings(app).active(false))
-                .set_child("Audio", label("Audio Settings").set_font_size(26.0).set_text_color(UiColor::WHITE).active(false))
+                .set_child(
+                    "Audio",
+                    label("Audio Settings")
+                        .set_font_size(26.0)
+                        .set_text_color(UiColor::WHITE)
+                        .active(false),
+                )
                 .set_child("Head Tracking", head_tracking_settings(app).active(false))
-                .active(false))
+                .active(false),
+        )
         .active(false)
 }
 
@@ -163,24 +235,90 @@ fn video_settings(app: &mut App) -> UiNode {
         .set_background_color(UiColor::TRANSPARENT)
         .set_size(SizeValue::Grow, SizeValue::Fit)
         .set_gap(20.0)
-        .set_child("Title", label("Video").set_font_size(26.0).set_text_color(UiColor::WHITE))
-        .set_child("FreeCameraFollowsPlane", settings_toggle_row(app, "Video", "FreeCameraFollowsPlane", "Free camera follows plane",
-            |settings| settings.free_camera_follows_plane,
-            |settings| settings.free_camera_follows_plane = !settings.free_camera_follows_plane))
-        .set_child("HeadGReaction", settings_slider_row(app, "Video", "HeadGReaction", "Cockpit head G reaction",
-            SliderRange { min: 0.0, max: HEAD_G_REACTION_MAX, step: 0.01, format: percent_text },
-            |settings| settings.head_g_reaction,
-            |settings, value| settings.head_g_reaction = value))
-        .set_child("CockpitViewPitch", settings_slider_row(app, "Video", "CockpitViewPitch", "Cockpit view angle",
-            SliderRange { min: -COCKPIT_VIEW_PITCH_MAX, max: COCKPIT_VIEW_PITCH_MAX, step: 0.1, format: degrees_text },
-            |settings| settings.cockpit_view_pitch_deg,
-            |settings, value| settings.cockpit_view_pitch_deg = value))
-        .set_child("ShowAircraftNames", settings_toggle_row(app, "Video", "ShowAircraftNames", "Show aircraft names",
-            |settings| settings.show_aircraft_names,
-            |settings| settings.show_aircraft_names = !settings.show_aircraft_names))
-        .set_child("HudStaysWithJet", settings_toggle_row(app, "Video", "HudStaysWithJet", "HUD stays with the jet",
-            |settings| settings.hud_stays_with_jet,
-            |settings| settings.hud_stays_with_jet = !settings.hud_stays_with_jet))
+        .set_child(
+            "Title",
+            label("Video")
+                .set_font_size(26.0)
+                .set_text_color(UiColor::WHITE),
+        )
+        .set_child(
+            "FreeCameraFollowsPlane",
+            settings_toggle_row(
+                app,
+                "Video",
+                "FreeCameraFollowsPlane",
+                "Free camera follows plane",
+                |settings| settings.free_camera_follows_plane,
+                |settings| settings.free_camera_follows_plane = !settings.free_camera_follows_plane,
+            ),
+        )
+        .set_child(
+            "HeadGReaction",
+            settings_slider_row(
+                app,
+                "Video",
+                "HeadGReaction",
+                "Cockpit head G reaction",
+                SliderRange {
+                    min: 0.0,
+                    max: HEAD_G_REACTION_MAX,
+                    step: 0.01,
+                    format: percent_text,
+                },
+                |settings| settings.head_g_reaction,
+                |settings, value| settings.head_g_reaction = value,
+            ),
+        )
+        .set_child(
+            "CockpitViewPitch",
+            settings_slider_row(
+                app,
+                "Video",
+                "CockpitViewPitch",
+                "Cockpit view angle",
+                SliderRange {
+                    min: -COCKPIT_VIEW_PITCH_MAX,
+                    max: COCKPIT_VIEW_PITCH_MAX,
+                    step: 0.1,
+                    format: degrees_text,
+                },
+                |settings| settings.cockpit_view_pitch_deg,
+                |settings, value| settings.cockpit_view_pitch_deg = value,
+            ),
+        )
+        .set_child(
+            "ShowAircraftNames",
+            settings_toggle_row(
+                app,
+                "Video",
+                "ShowAircraftNames",
+                "Show aircraft names",
+                |settings| settings.show_aircraft_names,
+                |settings| settings.show_aircraft_names = !settings.show_aircraft_names,
+            ),
+        )
+        .set_child(
+            "HudStaysWithJet",
+            settings_toggle_row(
+                app,
+                "Video",
+                "HudStaysWithJet",
+                "HUD stays with the jet",
+                |settings| settings.hud_stays_with_jet,
+                |settings| settings.hud_stays_with_jet = !settings.hud_stays_with_jet,
+            ),
+        )
+        .set_child(
+            "Vsync",
+            settings_toggle_row(
+                app,
+                "Video",
+                "Vsync",
+                "Vsync",
+                |settings| settings.vsync,
+                |settings| settings.vsync = !settings.vsync,
+            ),
+        )
 }
 
 /// The Head Tracking tab. The method row is a `settings_row`; the picker and
@@ -192,7 +330,12 @@ fn head_tracking_settings(app: &mut App) -> UiNode {
         .set_background_color(UiColor::TRANSPARENT)
         .set_size(SizeValue::Grow, SizeValue::Fit)
         .set_gap(20.0)
-        .set_child("Title", label("Head Tracking").set_font_size(26.0).set_text_color(UiColor::WHITE))
+        .set_child(
+            "Title",
+            label("Head Tracking")
+                .set_font_size(26.0)
+                .set_text_color(UiColor::WHITE),
+        )
         .set_child("Row", head_tracking_row(app))
 }
 
@@ -212,8 +355,17 @@ fn settings_row(app: &mut App, name: &str) -> UiNode {
         .set_child_anchor(Anchor::Start, Anchor::Center)
         .set_gap(16.0)
         .set_transition(80.0)
-        .on_hover(|style| style.set_border_color(UiColor::Rgba(255, 255, 255, 160)).set_text_color(UiColor::WHITE))
-        .set_child("Name", label(name).set_size(SizeValue::Pixels(260.0), SizeValue::Fit).set_text_color(METHOD_TEXT))
+        .on_hover(|style| {
+            style
+                .set_border_color(UiColor::Rgba(255, 255, 255, 160))
+                .set_text_color(UiColor::WHITE)
+        })
+        .set_child(
+            "Name",
+            label(name)
+                .set_size(SizeValue::Pixels(260.0), SizeValue::Fit)
+                .set_text_color(METHOD_TEXT),
+        )
         .set_child("Spacer", grow_spacer())
 }
 
@@ -231,9 +383,15 @@ fn head_tracking_control(app: &mut App) -> UiNode {
         .set_size(SizeValue::Fit, SizeValue::Fit)
         .set_child_anchor(Anchor::Start, Anchor::Center)
         .set_gap(10.0)
-        .set_child("Left", step_triangle(true, |ui, app| step_head_tracking(ui, app, -1)))
+        .set_child(
+            "Left",
+            step_triangle(true, |ui, app| step_head_tracking(ui, app, -1)),
+        )
         .set_child("Middle", head_tracking_value(app, selected))
-        .set_child("Right", step_triangle(false, |ui, app| step_head_tracking(ui, app, 1)))
+        .set_child(
+            "Right",
+            step_triangle(false, |ui, app| step_head_tracking(ui, app, 1)),
+        )
 }
 
 /// The method name with its status dot sitting just to the right of it.
@@ -252,7 +410,10 @@ fn head_tracking_value(app: &mut App, selected: HeadTrackingSource) -> UiNode {
 /// The square stays clear until hover, then fills white while the triangle
 /// turns black. A negative corner radius is what asks the UI shader to draw
 /// the triangle (see `ui_template.wgsl`); `points_left` picks the direction.
-fn step_triangle(points_left: bool, on_click: impl FnMut(&mut ClickUi, &mut App) + 'static) -> UiNode {
+fn step_triangle(
+    points_left: bool,
+    on_click: impl FnMut(&mut ClickUi, &mut App) + 'static,
+) -> UiNode {
     UiNode::container()
         .set_size(SizeValue::Pixels(22.0), SizeValue::Pixels(22.0))
         .set_child_anchor(Anchor::Center, Anchor::Center)
@@ -260,19 +421,29 @@ fn step_triangle(points_left: bool, on_click: impl FnMut(&mut ClickUi, &mut App)
         .set_border_width(0.0)
         .set_corner_radius(4.0)
         .set_transition(50.0)
-        .on_hover(|style| style.set_background_color(UiColor::WHITE).set_text_color(UiColor::BLACK))
+        .on_hover(|style| {
+            style
+                .set_background_color(UiColor::WHITE)
+                .set_text_color(UiColor::BLACK)
+        })
         .on_click(click(on_click))
-        .set_child("Mark", UiNode::container()
-            .set_size(SizeValue::Pixels(8.0), SizeValue::Pixels(10.0))
-            .set_background_color(METHOD_TEXT)
-            .set_border_width(0.0)
-            .set_border_color(METHOD_TEXT)
-            .set_corner_radius(if points_left { -100.0 } else { -1.0 }))
+        .set_child(
+            "Mark",
+            UiNode::container()
+                .set_size(SizeValue::Pixels(8.0), SizeValue::Pixels(10.0))
+                .set_background_color(METHOD_TEXT)
+                .set_border_width(0.0)
+                .set_border_color(METHOD_TEXT)
+                .set_corner_radius(if points_left { -100.0 } else { -1.0 }),
+        )
 }
 
 fn step_head_tracking(ui: &mut impl GameUi, app: &mut App, delta: isize) {
     let current = GAME_SETTINGS.lock().unwrap().head_tracking;
-    let index = HEAD_SOURCES.iter().position(|source| *source == current).unwrap_or(0);
+    let index = HEAD_SOURCES
+        .iter()
+        .position(|source| *source == current)
+        .unwrap_or(0);
     let len = HEAD_SOURCES.len() as isize;
     let next = (index as isize + delta).rem_euclid(len) as usize;
     GAME_SETTINGS.lock().unwrap().head_tracking = HEAD_SOURCES[next];
@@ -292,23 +463,34 @@ fn retry_button(app: &mut App) -> UiNode {
         .set_border_width(0.0)
         .set_corner_radius(4.0)
         .set_transition(50.0)
-        .on_hover(|style| style.set_background_color(UiColor::WHITE).set_text_color(UiColor::BLACK))
+        .on_hover(|style| {
+            style
+                .set_background_color(UiColor::WHITE)
+                .set_text_color(UiColor::BLACK)
+        })
         .on_click(click(|ui, app| {
             head_tracking::retry(app);
             refresh_head_tracking(ui, app);
         }))
-        .set_child("Label", label("Retry")
-            .set_text_color(UiColor::WHITE)
-            .set_font_size(14.0)
-            .set_align(glyphon::cosmic_text::Align::Center)
-            .set_size(SizeValue::Fit, SizeValue::Pixels(22.0)))
+        .set_child(
+            "Label",
+            label("Retry")
+                .set_text_color(UiColor::WHITE)
+                .set_font_size(14.0)
+                .set_align(glyphon::cosmic_text::Align::Center)
+                .set_size(SizeValue::Fit, SizeValue::Pixels(22.0)),
+        )
 }
 
 fn status_dot(connected: bool) -> UiNode {
     UiNode::container()
         .set_size(SizeValue::Pixels(8.0), SizeValue::Pixels(8.0))
         .set_corner_radius(4.0)
-        .set_background_color(if connected { CONNECTED_COLOR } else { DISCONNECTED_COLOR })
+        .set_background_color(if connected {
+            CONNECTED_COLOR
+        } else {
+            DISCONNECTED_COLOR
+        })
 }
 
 /// Rewrites the method name, its dot, and the Retry label when the tracker
@@ -336,7 +518,11 @@ fn refresh_head_tracking(ui: &mut impl GameUi, app: &mut App) {
     }
     let dot_path = "Settings/Content/Head Tracking/Row/Control/Middle/Dot";
     if let Some(dot) = ui.ui_node(dot_path) {
-        let color = if head_tracking::source_connected(selected) { CONNECTED_COLOR } else { DISCONNECTED_COLOR };
+        let color = if head_tracking::source_connected(selected) {
+            CONNECTED_COLOR
+        } else {
+            DISCONNECTED_COLOR
+        };
         dot.update_style(|style| style.set_background_color(color));
     }
     let retry_path = "Settings/Content/Head Tracking/Row/Retry/Label";
@@ -390,16 +576,38 @@ thread_local! {
 /// every frame until the button's let go. `tab`/`key` are this row's own
 /// place in the tree, as for `settings_toggle_row`. `Slider` and `Value`
 /// stay direct children so that drag can find them.
-fn settings_slider_row(app: &mut App, tab: &str, key: &str, name: &str, range: SliderRange, read: fn(&GameSettings) -> f32, write: fn(&mut GameSettings, f32)) -> UiNode {
+fn settings_slider_row(
+    app: &mut App,
+    tab: &str,
+    key: &str,
+    name: &str,
+    range: SliderRange,
+    read: fn(&GameSettings) -> f32,
+    write: fn(&mut GameSettings, f32),
+) -> UiNode {
     let row_path = format!("Settings/Content/{tab}/{key}");
     let value = read(&GAME_SETTINGS.lock().unwrap());
 
     settings_row(app, name)
-        .set_child("Slider", slider(range.fraction(value)).on_click(click(move |ui, app| {
-            SLIDER_DRAG.with(|drag| *drag.borrow_mut() = Some(SliderDrag { row_path: row_path.clone(), range, write }));
-            update_settings_sliders(ui, app);
-        })))
-        .set_child("Value", label(&(range.format)(value)).set_size(SizeValue::Pixels(80.0), SizeValue::Fit).set_text_color(UiColor::WHITE))
+        .set_child(
+            "Slider",
+            slider(range.fraction(value)).on_click(click(move |ui, app| {
+                SLIDER_DRAG.with(|drag| {
+                    *drag.borrow_mut() = Some(SliderDrag {
+                        row_path: row_path.clone(),
+                        range,
+                        write,
+                    })
+                });
+                update_settings_sliders(ui, app);
+            })),
+        )
+        .set_child(
+            "Value",
+            label(&(range.format)(value))
+                .set_size(SizeValue::Pixels(80.0), SizeValue::Fit)
+                .set_text_color(UiColor::WHITE),
+        )
 }
 
 fn percent_text(value: f32) -> String {
@@ -427,11 +635,16 @@ pub(crate) fn update_settings_sliders(ui: &mut impl GameUi, app: &mut App) {
             *drag = None;
             return;
         };
-        let value = active.range.value_at(slider_fraction_at(slider_node, app.input.mouse_x() as f32));
+        let value = active
+            .range
+            .value_at(slider_fraction_at(slider_node, app.input.mouse_x() as f32));
         set_slider(slider_node, active.range.fraction(value));
         (active.write)(&mut GAME_SETTINGS.lock().unwrap(), value);
 
-        if let Some(readout) = ui.ui_node(&format!("{}/Value", active.row_path)).and_then(|n| n.as_label_mut()) {
+        if let Some(readout) = ui
+            .ui_node(&format!("{}/Value", active.row_path))
+            .and_then(|n| n.as_label_mut())
+        {
             readout.set_text(&(active.range.format)(value));
         }
     });
@@ -443,7 +656,14 @@ pub(crate) fn update_settings_sliders(ui: &mut impl GameUi, app: &mut App) {
 /// what's actually stored. The switch has no click of its own, so the row
 /// still receives it. `tab`/`key` must be this row's own place in the tree
 /// ("Settings/Content/{tab}/{key}"), which is how the click finds its switch.
-fn settings_toggle_row(app: &mut App, tab: &str, key: &str, name: &str, read: fn(&GameSettings) -> bool, flip: fn(&mut GameSettings)) -> UiNode {
+fn settings_toggle_row(
+    app: &mut App,
+    tab: &str,
+    key: &str,
+    name: &str,
+    read: fn(&GameSettings) -> bool,
+    flip: fn(&mut GameSettings),
+) -> UiNode {
     let switch_path = format!("Settings/Content/{tab}/{key}/Switch");
     let on = read(&GAME_SETTINGS.lock().unwrap());
 
@@ -455,6 +675,8 @@ fn settings_toggle_row(app: &mut App, tab: &str, key: &str, name: &str, read: fn
                 flip(&mut settings);
                 read(&settings)
             };
+            // The ones the engine holds (vsync) take effect now
+            crate::game_settings::apply(app);
             if let Some(switch) = ui.ui_node(&switch_path) {
                 set_toggle_switch(switch, on);
             }
@@ -479,7 +701,10 @@ fn controller_sections() -> Vec<ControllerSection> {
 
 /// Where `action`'s settings row lives, once the page is built.
 pub(crate) fn controller_action_path(action: &str) -> Option<String> {
-    controller_sections().into_iter().find(|section| section.actions.iter().any(|name| name == action)).map(|section| format!("Settings/Content/Controller/List/{}/{action}", section.name))
+    controller_sections()
+        .into_iter()
+        .find(|section| section.actions.iter().any(|name| name == action))
+        .map(|section| format!("Settings/Content/Controller/List/{}/{action}", section.name))
 }
 
 /// One block per group (Flying, Camera, ...), each a title and then one row
@@ -525,13 +750,26 @@ fn controller_settings_list(app: &mut App) -> UiNode {
 pub(crate) fn refresh_controller_states(ui: &mut impl GameUi, app: &mut App) {
     for section in controller_sections() {
         for action in section.actions {
-            let path = format!("Settings/Content/Controller/List/{}/{action}/State", section.name);
-            let Some(node) = ui.ui_node(&path) else { continue };
+            let path = format!(
+                "Settings/Content/Controller/List/{}/{action}/State",
+                section.name
+            );
+            let Some(node) = ui.ui_node(&path) else {
+                continue;
+            };
             let strength = app.input.action_strength(&action);
             let live = strength > 0.02 || app.input.is_action_pressed(&action);
-            node.style.text_color = Some(if live { UiColor::Rgb(80, 220, 120) } else { UiColor::Rgb(130, 130, 130) });
+            node.style.text_color = Some(if live {
+                UiColor::Rgb(80, 220, 120)
+            } else {
+                UiColor::Rgb(130, 130, 130)
+            });
             if let Some(label) = node.as_label_mut() {
-                let text = if live { format!("{strength:.2}") } else { "off".to_owned() };
+                let text = if live {
+                    format!("{strength:.2}")
+                } else {
+                    "off".to_owned()
+                };
                 label.set_text(&text);
             }
         }
@@ -555,9 +793,17 @@ fn controller_settings_section(app: &mut App, action: &str) -> UiNode {
 
     let action_name = action.to_owned();
     settings_row(app, &rebind_modal::display_name(action))
-        .set_child("State", label("off").set_size(SizeValue::Pixels(48.0), SizeValue::Fit).set_align(glyphon::cosmic_text::Align::Center).set_text_color(UiColor::Rgb(130, 130, 130)))
+        .set_child(
+            "State",
+            label("off")
+                .set_size(SizeValue::Pixels(48.0), SizeValue::Fit)
+                .set_align(glyphon::cosmic_text::Align::Center)
+                .set_text_color(UiColor::Rgb(130, 130, 130)),
+        )
         .set_child("Chips", chips)
-        .on_click(click(move |ui, app| select_controller_action(ui, app, &action_name)))
+        .on_click(click(move |ui, app| {
+            select_controller_action(ui, app, &action_name)
+        }))
 }
 
 /// Add input and Clear input, pinned under the scrolling list. They act on
@@ -569,8 +815,16 @@ fn controller_action_buttons(app: &mut App) -> UiNode {
         .set_size(SizeValue::Grow, SizeValue::Fit)
         .set_child_anchor(Anchor::Start, Anchor::Center)
         .set_gap(10.0)
-        .set_child("Add", keycap_style(button("Add input", |ui, app| add_selected_input(ui, app))))
-        .set_child("Clear", keycap_style(button("Clear input", |ui, app| clear_selected_input(ui, app))))
+        .set_child(
+            "Add",
+            keycap_style(button("Add input", |ui, app| add_selected_input(ui, app))),
+        )
+        .set_child(
+            "Clear",
+            keycap_style(button("Clear input", |ui, app| {
+                clear_selected_input(ui, app)
+            })),
+        )
 }
 
 fn select_controller_action(ui: &mut impl GameUi, app: &mut App, action: &str) {
@@ -579,12 +833,16 @@ fn select_controller_action(ui: &mut impl GameUi, app: &mut App, action: &str) {
 }
 
 fn add_selected_input(ui: &mut impl GameUi, app: &mut App) {
-    let Some(action) = SELECTED_CONTROLLER.lock().unwrap().clone() else { return };
+    let Some(action) = SELECTED_CONTROLLER.lock().unwrap().clone() else {
+        return;
+    };
     rebind_modal::open(ui, app, &action, None);
 }
 
 fn clear_selected_input(ui: &mut impl GameUi, app: &mut App) {
-    let Some(action) = SELECTED_CONTROLLER.lock().unwrap().clone() else { return };
+    let Some(action) = SELECTED_CONTROLLER.lock().unwrap().clone() else {
+        return;
+    };
     app.input.clear_bindings(&action);
     refresh_controller_chips(ui, app, &action);
 }
@@ -598,7 +856,11 @@ fn paint_controller_selection(ui: &mut impl GameUi, app: &mut App) {
             let path = format!("Settings/Content/Controller/List/{}/{action}", section.name);
             let on = selected.as_deref() == Some(action.as_str());
             if let Some(row) = ui.ui_node(&path) {
-                let border = if on { SELECTED_ROW } else { UiColor::TRANSPARENT };
+                let border = if on {
+                    SELECTED_ROW
+                } else {
+                    UiColor::TRANSPARENT
+                };
                 row.update_style(|style| style.set_border_color(border));
             }
             if let Some(name) = ui.ui_node(&format!("{path}/Name")) {
@@ -620,7 +882,9 @@ fn paint_controller_selection(ui: &mut impl GameUi, app: &mut App) {
 /// Rebuilds `action`'s chip row after a binding is added or cleared.
 pub(crate) fn refresh_controller_chips(ui: &mut impl GameUi, app: &mut App, action: &str) {
     let chips = controller_chip_nodes(app, action);
-    let Some(path) = controller_action_path(action).map(|path| format!("{path}/Chips")) else { return };
+    let Some(path) = controller_action_path(action).map(|path| format!("{path}/Chips")) else {
+        return;
+    };
     if let Some(node) = ui.ui_node(&path) {
         if let Some(container) = node.as_container_mut() {
             container.children = chips;
@@ -653,17 +917,17 @@ pub(crate) fn refresh_controller_chips(ui: &mut impl GameUi, app: &mut App, acti
 /// `.set_min_width_to_height()` on top (see `chip_style`); callers that want
 /// their own size (the modal's Grow-width "Bind" button) just set it directly.
 pub fn keycap_style(node: UiNode) -> UiNode {
-    node
-        .set_padding((10.0, 6.0))
+    node.set_padding((10.0, 6.0))
         .set_background_color(UiColor::Rgba(255, 255, 255, 28))
         .set_border_color(UiColor::Rgba(255, 255, 255, 45))
         .set_text_color(UiColor::Rgb(220, 220, 220))
         .set_align(glyphon::cosmic_text::Align::Center)
         .set_corner_radius(8.0)
-        .on_hover(|s| s
-            .set_background_color(UiColor::Rgba(255, 255, 255, 225))
-            .set_border_color(UiColor::WHITE)
-            .set_text_color(UiColor::Rgb(20, 20, 20)))
+        .on_hover(|s| {
+            s.set_background_color(UiColor::Rgba(255, 255, 255, 225))
+                .set_border_color(UiColor::WHITE)
+                .set_text_color(UiColor::Rgb(20, 20, 20))
+        })
         .set_transition(120.0)
 }
 
@@ -726,7 +990,9 @@ fn levels() -> Vec<LevelInfo> {
 /// No-op if `id`
 /// isn't in `assets/levels.ron`.
 fn show_level(ui: &mut impl GameUi, app: &mut App, id: &str) {
-    let Some(level) = levels().into_iter().find(|l| l.id == id) else { return };
+    let Some(level) = levels().into_iter().find(|l| l.id == id) else {
+        return;
+    };
     *SELECTED_LEVEL.lock().unwrap() = Some(SelectedLevel {
         scene: level.scene.clone(),
         mission_title: level.mission_title.clone(),
@@ -734,17 +1000,31 @@ fn show_level(ui: &mut impl GameUi, app: &mut App, id: &str) {
         mission_date: level.mission_date.clone(),
     });
 
-    if let Some(name) = ui.ui_node("Play Select/Main/Content/Name").and_then(|n| n.as_label_mut()) {
+    if let Some(name) = ui
+        .ui_node("Play Select/Main/Content/Name")
+        .and_then(|n| n.as_label_mut())
+    {
         name.set_text(&level.name);
     }
-    if let Some(description) = ui.ui_node("Play Select/Main/Content/Description").and_then(|n| n.as_label_mut()) {
+    if let Some(description) = ui
+        .ui_node("Play Select/Main/Content/Description")
+        .and_then(|n| n.as_label_mut())
+    {
         description.set_text(&level.description);
     }
     for other in levels() {
         if let Some(button) = ui.ui_node(&format!("Play Select/Main/Sidebar/List/{}", other.id)) {
             let selected = other.id == id;
-            let border = if selected { UiColor::WHITE } else { UiColor::TRANSPARENT };
-            let text = if selected { UiColor::WHITE } else { UiColor::Rgb(200, 200, 200) };
+            let border = if selected {
+                UiColor::WHITE
+            } else {
+                UiColor::TRANSPARENT
+            };
+            let text = if selected {
+                UiColor::WHITE
+            } else {
+                UiColor::Rgb(200, 200, 200)
+            };
             button.update_style(|s| s.set_border_color(border).set_text_color(text));
         }
     }
@@ -777,12 +1057,14 @@ fn play_select_ui(app: &mut App) -> UiNode {
         .set_orientation(Orientation::Vertical)
         .set_background_color(UiColor::TRANSPARENT)
         .set_size(SizeValue::Grow, SizeValue::Grow)
-        .set_child("Main",
+        .set_child(
+            "Main",
             UiNode::container()
                 .set_background_color(UiColor::TRANSPARENT)
                 .set_size(SizeValue::Grow, SizeValue::Grow)
                 .set_orientation(Orientation::Horizontal)
-                .set_child("Sidebar",
+                .set_child(
+                    "Sidebar",
                     UiNode::container()
                         .set_orientation(Orientation::Vertical)
                         .set_background_color(UiColor::TRANSPARENT)
@@ -792,10 +1074,16 @@ fn play_select_ui(app: &mut App) -> UiNode {
                         .set_padding([60.0, 20.0, 40.0, 20.0])
                         .set_child_anchor(Anchor::Start, Anchor::Start)
                         .set_gap(16.0)
-                        .set_child("Title", label("Select Mission").set_font_size(32.0).set_text_color(UiColor::WHITE))
-                        .set_child("List", level_list)
+                        .set_child(
+                            "Title",
+                            label("Select Mission")
+                                .set_font_size(32.0)
+                                .set_text_color(UiColor::WHITE),
+                        )
+                        .set_child("List", level_list),
                 )
-                .set_child("Content",
+                .set_child(
+                    "Content",
                     UiNode::container()
                         .set_orientation(Orientation::Vertical)
                         .set_background_color(UiColor::TRANSPARENT)
@@ -803,7 +1091,8 @@ fn play_select_ui(app: &mut App) -> UiNode {
                         .set_padding([60.0, 20.0, 20.0, 60.0])
                         .set_child_anchor(Anchor::Start, Anchor::Start)
                         .set_gap(16.0)
-                        .set_child("Image",
+                        .set_child(
+                            "Image",
                             UiNode::container()
                                 .set_background_color(UiColor::Rgba(255, 255, 255, 10))
                                 .set_border_color(UiColor::Rgba(255, 255, 255, 30))
@@ -811,12 +1100,29 @@ fn play_select_ui(app: &mut App) -> UiNode {
                                 .set_corner_radius(10.0)
                                 .set_size(SizeValue::Grow, SizeValue::Pixels(260.0))
                                 .set_child_anchor(Anchor::Center, Anchor::Center)
-                                .set_child("Placeholder", label("No preview available").set_text_color(UiColor::Rgb(140, 140, 140))))
-                        .set_child("Name", label("").set_size(SizeValue::Grow, SizeValue::Fit).set_font_size(28.0).set_text_color(UiColor::WHITE))
-                        .set_child("Description", label("").set_size(SizeValue::Grow, SizeValue::Fit).set_text_color(UiColor::Rgb(200, 200, 200)))
-                )
+                                .set_child(
+                                    "Placeholder",
+                                    label("No preview available")
+                                        .set_text_color(UiColor::Rgb(140, 140, 140)),
+                                ),
+                        )
+                        .set_child(
+                            "Name",
+                            label("")
+                                .set_size(SizeValue::Grow, SizeValue::Fit)
+                                .set_font_size(28.0)
+                                .set_text_color(UiColor::WHITE),
+                        )
+                        .set_child(
+                            "Description",
+                            label("")
+                                .set_size(SizeValue::Grow, SizeValue::Fit)
+                                .set_text_color(UiColor::Rgb(200, 200, 200)),
+                        ),
+                ),
         )
-        .set_child("Actions",
+        .set_child(
+            "Actions",
             UiNode::container()
                 .set_orientation(Orientation::Horizontal)
                 .set_background_color(UiColor::TRANSPARENT)
@@ -826,13 +1132,19 @@ fn play_select_ui(app: &mut App) -> UiNode {
                 .set_size(SizeValue::Grow, SizeValue::Fit)
                 .set_padding([20.0, 20.0, 60.0, 60.0])
                 .set_child_anchor(Anchor::Start, Anchor::Center)
-                .set_child("Back", footer_button(app, "Back", |ui, app| show_panel(ui, app, "Main Menu")))
+                .set_child(
+                    "Back",
+                    footer_button(app, "Back", |ui, app| show_panel(ui, app, "Main Menu")),
+                )
                 .set_child("Spacer", grow_spacer())
-                .set_child("Play", footer_button(app, "Play", |ui, app| {
-                    if let Some(selected) = SELECTED_LEVEL.lock().unwrap().clone() {
-                        crate::scenes::loading::scene::go_to(app, &selected.scene);
-                    }
-                }))
+                .set_child(
+                    "Play",
+                    footer_button(app, "Play", |ui, app| {
+                        if let Some(selected) = SELECTED_LEVEL.lock().unwrap().clone() {
+                            crate::scenes::loading::scene::go_to(app, "play");
+                        }
+                    }),
+                ),
         )
         .active(false)
 }
@@ -846,7 +1158,11 @@ fn play_select_ui(app: &mut App) -> UiNode {
 /// - but only vertical padding actually affects button *height*, so that
 /// stays close to `sidebar_button`'s own (6.0) rather than matching the
 /// horizontal bump 1:1.
-fn footer_button(app: &mut App, text: &str, on_click: impl FnMut(&mut ClickUi, &mut App) + 'static) -> UiNode {
+fn footer_button(
+    app: &mut App,
+    text: &str,
+    on_click: impl FnMut(&mut ClickUi, &mut App) + 'static,
+) -> UiNode {
     with_left_accent(button(text, on_click).set_padding((28.0, 7.0)))
 }
 
@@ -862,11 +1178,31 @@ pub fn build(scene: &mut Scene, app: &mut App) {
                 .set_size(SizeValue::Fit, SizeValue::Fit)
                 .set_position(PositionValue::Start(40.0), PositionValue::Center(0.0))
                 .set_child("title", label("Project Skies").set_font_size(50.0))
-                .set_child("Play", with_left_accent(button("Play", |ui, app| show_panel(ui, app, "Play Select")).set_size(SizeValue::Grow, SizeValue::Fit)))
-                .set_child("Settings", with_left_accent(button("Settings", |ui, app| show_panel(ui, app, "Settings")).set_size(SizeValue::Grow, SizeValue::Fit)))
+                .set_child(
+                    "Play",
+                    with_left_accent(
+                        button("Play", |ui, app| show_panel(ui, app, "Play Select"))
+                            .set_size(SizeValue::Grow, SizeValue::Fit),
+                    ),
+                )
+                .set_child(
+                    "Settings",
+                    with_left_accent(
+                        button("Settings", |ui, app| show_panel(ui, app, "Settings"))
+                            .set_size(SizeValue::Grow, SizeValue::Fit),
+                    ),
+                )
                 // Sets App::should_quit - the engine's main loop ends and
                 // everything is dropped properly.
-                .set_child("Quit", with_left_accent(button("Quit", |_, app| { app.should_quit = true; }).set_size(SizeValue::Grow, SizeValue::Fit)))
+                .set_child(
+                    "Quit",
+                    with_left_accent(
+                        button("Quit", |_, app| {
+                            app.should_quit = true;
+                        })
+                        .set_size(SizeValue::Grow, SizeValue::Fit),
+                    ),
+                ),
         );
 
     ui_layers::add(scene, app, "Backdrop", backdrop());

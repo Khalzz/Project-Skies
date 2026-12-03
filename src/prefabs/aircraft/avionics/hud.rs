@@ -21,6 +21,8 @@
       themselves.
     - Airspeed (left, calibrated knots), altitude (right, feet, altimeter on 29.92) and heading (bottom) tapes.
     - G (top left), Mach and the highest G pulled (below the airspeed).
+    - Radar altitude boxed under the altitude tape, and the ALOW setting under it; the box flashes below the
+      ALOW with the gear up.
 */
 
 use nalgebra::{UnitQuaternion, Vector2, Vector3};
@@ -239,11 +241,17 @@ impl Symbology {
 pub struct Hud {
     pub optics: Optics,
     max_g: f32, // the highest load factor pulled since the wheels left the ground
+    pub alow: f32, // ft: the radar altitude below which it warns (the CARA's ALOW, set on the UFC)
+    low_altitude: bool, // under the ALOW with the gear up and in the air
+    clock: f32,   // s, for the warning's flashing
 }
+
+const ALOW_DEFAULT: f32 = 300.0; // ft
+const FLASH_PERIOD: f32 = 0.5; // s: on half of it, off the other half
 
 impl Hud {
     pub fn new(optics: Optics) -> Hud {
-        Hud { optics, max_g: 1.0 }
+        Hud { optics, max_g: 1.0, alow: ALOW_DEFAULT, low_altitude: false, clock: 0.0 }
     }
 
     /*
@@ -268,13 +276,17 @@ impl Hud {
         })
     }
 
-    // Every physics step, after the sensors read
-    pub fn update(&mut self, sensors: &Sensors) {
+    // Every physics step, after the sensors read; `gear_down`: the gear handle (landing, low is the point)
+    pub fn update(&mut self, sensors: &Sensors, gear_down: bool, dt: f32) {
         if sensors.weight_on_wheels {
             self.max_g = 1.0;
         } else {
             self.max_g = self.max_g.max(sensors.load_factor);
         }
+        self.clock = (self.clock + dt) % FLASH_PERIOD;
+        self.low_altitude = !gear_down
+            && !sensors.weight_on_wheels
+            && sensors.radar_altitude.is_some_and(|height| height * FEET_PER_M < self.alow);
     }
 
     /*
@@ -292,6 +304,8 @@ impl Hud {
         flight_path_marker(&mut picture, marker);
         airspeed_tape(&mut picture, sensors.calibrated_airspeed * KNOTS_PER_MS);
         altitude_tape(&mut picture, sensors.pressure_altitude * FEET_PER_M);
+        let flash_off = self.low_altitude && self.clock >= FLASH_PERIOD / 2.0;
+        radar_altitude(&mut picture, sensors.radar_altitude.map(|height| height * FEET_PER_M), self.alow, flash_off);
         heading_tape(&mut picture, sensors.heading);
         data(&mut picture, sensors, self.max_g);
         picture
@@ -503,6 +517,29 @@ fn altitude_tape(picture: &mut Symbology, feet: f32) {
     let reading = Vector2::new(x + scaled(2.4), middle);
     picture.rectangle(reading, Vector2::new(scaled(1.4), scaled(0.5)));
     picture.text(reading, thousands((feet / 10.0).round() as i32 * 10), Align::Center);
+}
+
+/*
+    Under the altitude tape, the F-16's way: the radar altitude boxed, "R" and five digits ("R 01,250"), dashes
+    when the radar altimeter reads nothing; under it the ALOW setting ("AL 300"). Below the ALOW (gear up) the
+    box and its reading flash; `flash_off`: this is the dark half.
+*/
+fn radar_altitude(picture: &mut Symbology, feet: Option<f32>, alow: f32, flash_off: bool) {
+    let below = TAPE_CENTER - TAPE_HALF;
+    if !flash_off {
+        let reading = at(ALTITUDE_X + 2.2, below - 1.5);
+        picture.rectangle(reading, Vector2::new(scaled(1.9), scaled(0.5)));
+        let text = match feet {
+            // Tens of feet, like the altitude box
+            Some(feet) => {
+                let feet = ((feet / 10.0).round() as i32 * 10).clamp(0, 99_999);
+                format!("R {:02},{:03}", feet / 1_000, feet % 1_000)
+            }
+            None => "R --,---".to_string(),
+        };
+        picture.text(reading, text, Align::Center);
+    }
+    picture.text(at(ALTITUDE_X + 0.3, below - 2.9), format!("AL {:.0}", alow), Align::Left);
 }
 
 // "10,520"

@@ -336,6 +336,7 @@ impl LandingGear {
             }
         }
         self.stopped = all_down && fastest < STOPPED_SPEED;
+
         if jumped {
             self.chocks = false;
         }
@@ -374,11 +375,18 @@ impl LandingGear {
                 .cast_ray(origin - down * RAY_HEADROOM, down, leg.spec.length + RAY_HEADROOM, Some(id))
                 .map(|hit| {
                     let compression = leg.spec.length - (hit.distance - RAY_HEADROOM);
-                    let closing_speed = body.velocity_at_point(&origin.into()).dot(&down);
+                    // How fast the strut is actually closing: the mount's sink toward the ground (along its
+                    // normal), stretched by how slanted the strut stands to it. Not the velocity along the
+                    // strut: at speed with the nose up, the jet's forward motion has a share along the strut
+                    // (V sin AoA, ~14 m/s at 127 m/s and 6°) that would read as the strut slamming shut
+                    let sink = -body.velocity_at_point(&origin.into()).dot(&hit.normal);
+                    let slant = down.dot(&-hit.normal).max(0.2);
+                    let closing_speed = sink / slant;
                     Contact {
                         ground: hit.node,
                         point: hit.point,
                         compression,
+                        closing_speed,
                         load: leg.suspension_force(compression, closing_speed),
                     }
                 });

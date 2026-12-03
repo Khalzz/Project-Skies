@@ -19,6 +19,8 @@
         (action: "look_up", bindings: [ControllerAxis(axis: "RightY", positive: false, deadzone: 0.1)]),
         (action: "look_down", bindings: [ControllerAxis(axis: "RightY", positive: true, deadzone: 0.1)]),
         (action: "fix_view", bindings: [Key("space")]),
+        // The cockpit view back to straight ahead (the mouse/stick look undone; head tracking stays)
+        (action: "recenter_view", bindings: [Key("Home"), ControllerButton("RightStick")]),
         // The helmet display (the visor's HUD, looking outside) on and off.
         (action: "toggle_hmd", bindings: [Key("y")]),
         // Zoom (the cockpit and free views' field of view): in/out while

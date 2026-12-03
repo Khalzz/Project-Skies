@@ -1,0 +1,11 @@
+// emissive_tint.wgsl's settings - a cockpit part's light in a colour set by the avionics (see
+// prefabs/aircraft/avionics/gear_handle.rs).
+(
+    kind: Surface,
+    params: {
+        // The light's colour (rgb, linear) and how lit it is (a: 0 off .. 1 on)
+        "tint": (1.0, 1.0, 1.0, 0.0),
+        // Scales the file's emissive so its lit part reads 1 (the "Light" material exports at 1)
+        "gain": 1.0,
+    },
+)

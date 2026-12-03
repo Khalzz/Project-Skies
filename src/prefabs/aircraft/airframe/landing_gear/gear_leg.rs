@@ -71,6 +71,7 @@ pub struct Contact {
     pub ground: Option<String>,
     pub point: Vector3<f32>,
     pub compression: f32,
+    pub closing_speed: f32, // m/s the strut is closing, + compressing
     pub load: f32,
 }
 

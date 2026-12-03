@@ -49,6 +49,11 @@ features = ["extras", "names", "utils"]
 [profile.dev.package."*"]
 opt-level = 3
 
+# And the game's own code a little: without it the flight HUD alone took
+# 0.28 ms a frame (0.02 with it), for about a second more per build.
+[profile.dev]
+opt-level = 1
+
 # crates.io's pankarta-software 0.1.0 asks SDL for a Vulkan window, which on
 # macOS fails without MoltenVK ("Failed to load Vulkan Portability library").
 # The engine's main branch uses a Metal view on macOS instead - use it until a

@@ -9,6 +9,7 @@ use pankarta_software::scene_manager::{
     scene::Scene,
 };
 
+use crate::ext::input::InputExt;
 use crate::game_settings::GAME_SETTINGS;
 use crate::head_tracking;
 use crate::prefabs::aircraft::aircraft::Aircraft;
@@ -21,6 +22,8 @@ const MAX_PITCH: f32 = 80.0 * std::f32::consts::PI / 180.0;
 const ZOOM_STEP: f32 = 0.03; // share of the field of view one wheel notch narrows or widens
 const FOV_RANGE: (f32, f32) = (10.0, 100.0); // degrees
 const ZOOM_SMOOTHING: f32 = 0.12; // seconds the view takes to settle on a new zoom
+const ZOOM_RATE: f32 = 1.0; // the zoom keys held: the field of view changes e times (~2.7x) a second
+const ZOOM_LEVER_MOVED: f32 = 0.002; // how far (of 0..1) the zoom lever moves before it counts as moved
 const MOUSE_SMOOTHING: f32 = 0.015; // seconds the mouse's uneven counts are smoothed over
 
 // In the cockpit: how far the head turns (degrees), and how it eases back while head tracking takes over
@@ -44,6 +47,7 @@ pub struct Camera {
     head: HeadMotion,
     cockpit_look: Vector2<f32>, // the head's turn (yaw left +, pitch up +), degrees
     view_pitch: f32,            // the "cockpit view angle" setting, eased toward
+    zoom_lever: Option<f32>,    // where the zoom lever was the last time it set the zoom
 }
 
 impl Camera {
@@ -62,6 +66,7 @@ impl Camera {
             cockpit_look: Vector2::zeros(),
             // Already at the setting, so the cockpit doesn't start by tilting to it
             view_pitch: GAME_SETTINGS.lock().unwrap().cockpit_view_pitch_deg,
+            zoom_lever: None,
         }
     }
 
@@ -182,6 +187,11 @@ impl Behavior for Camera {
     }
 
     fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App) {
+        // The pause menu has the cursor (and Escape): the view stays where it was
+        if app.time.is_paused() {
+            return;
+        }
+
         let pressed = [
             (Key::F1, CameraKind::FirstPerson),
             (Key::F2, CameraKind::ThirdPerson),
@@ -205,10 +215,9 @@ impl Behavior for Camera {
             self.fov = None;
         }
 
-        // Escape frees the mouse, a click takes it back
-        if app.input.is_just_pressed(InputSource::key(Key::Escape)) {
-            app.window.set_cursor_locked(false);
-        } else if app.input.mouse_left_button_just_pressed() {
+        // Escape is the pause menu's (it frees the mouse and locks it again on resume); a click takes a mouse let
+        // go some other way (the window losing focus) back
+        if app.input.mouse_left_button_just_pressed() {
             app.window.set_cursor_locked(true);
         }
 
@@ -225,6 +234,15 @@ impl Behavior for Camera {
                 self.yaw -= turn.x;
                 self.pitch = (self.pitch - turn.y).clamp(-MAX_PITCH, MAX_PITCH);
             }
+        }
+
+        // Recenter: the pilot's look straight ahead again (the mouse's smoothing too, or what's left of a flick
+        // would turn it straight back off); in third person, back behind the jet. A head tracker's own pose stays:
+        // that's the pilot's real head
+        if app.input.is_action_just_pressed("recenter_view") {
+            self.cockpit_look = Vector2::zeros();
+            self.mouse = Vector2::zeros();
+            self.placed = false;
         }
 
         // While a head tracker is looking, a leftover mouse look eases back to center
@@ -274,7 +292,22 @@ impl Behavior for Camera {
 
         let (now, wanted) = self.fov.get_or_insert((view_fov, view_fov));
         let scroll = app.input.mouse_scroll_y();
-        *wanted = (*wanted * (1.0 - scroll * ZOOM_STEP)).clamp(FOV_RANGE.0, FOV_RANGE.1);
+        *wanted *= 1.0 - scroll * ZOOM_STEP;
+        // "zoom_in"/"zoom_out" held: narrows or widens it at a steady share per second, so it feels the same at
+        // either end of the range
+        let held = app.input.action_axis("zoom_in", "zoom_out");
+        *wanted *= (held * ZOOM_RATE * app.time.delta_time).exp();
+        // A zoom lever ("zoom_axis"): its position is the zoom, end to end widest to narrowest. Only when it
+        // moves, so the wheel and keys still work while it sits still
+        if let Some(lever) = app.input.absolute_value("zoom_axis") {
+            if self.zoom_lever.is_none_or(|last| (last - lever).abs() > ZOOM_LEVER_MOVED) {
+                *wanted = FOV_RANGE.1 + (FOV_RANGE.0 - FOV_RANGE.1) * lever.clamp(0.0, 1.0);
+                self.zoom_lever = Some(lever);
+            }
+        } else {
+            self.zoom_lever = None;
+        }
+        *wanted = wanted.clamp(FOV_RANGE.0, FOV_RANGE.1);
         *now += (*wanted - *now) * (1.0 - (-app.time.delta_time / ZOOM_SMOOTHING).exp());
         let fov = *now;
 

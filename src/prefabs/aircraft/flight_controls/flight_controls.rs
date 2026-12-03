@@ -101,8 +101,15 @@ impl FlightControls {
             .pedals
             .follow(input.action_axis("rudder_left", "rudder_right"), dt);
 
+        // The handle: one key flipping it, or one each way (a real handle's two positions on a panel)
         if input.is_action_just_pressed("toggle_landing_gear") {
             self.cockpit.gear_lever.toggle();
+        }
+        if input.is_action_just_pressed("landing_gear_up") {
+            self.cockpit.gear_lever = GearLever::Up;
+        }
+        if input.is_action_just_pressed("landing_gear_down") {
+            self.cockpit.gear_lever = GearLever::Down;
         }
         // Both toe brakes together from the key (a pedal set could press them one at a time)
         let toes = if input.is_action_pressed("wheel_brake") { 1.0 } else { 0.0 };

@@ -9,6 +9,8 @@
 
 use std::sync::Mutex;
 
+use pankarta_software::prelude::App;
+
 pub struct GameSettings {
     /// Video: the free camera orbits in the plane's own frame (GTA-vehicle
     /// style - behind the plane by default, turning and rolling with it)
@@ -28,6 +30,10 @@ pub struct GameSettings {
     /// Video: the cockpit HUD is a plate fixed on the jet. Rolling the camera
     /// or sliding it in x, y, or z leaves the plate where it is.
     pub hud_stays_with_jet: bool,
+    /// Video: frames wait for the screen's refresh - no tearing, the frame
+    /// rate capped at the screen's. Off, it draws as fast as it can. Pushed
+    /// to the renderer by `apply`.
+    pub vsync: bool,
     /// Head tracking: which program to read the head from. The live tracker
     /// and whether it started live in the `head_tracking` module, not here.
     pub head_tracking: HeadTrackingSource,
@@ -75,5 +81,14 @@ pub static GAME_SETTINGS: Mutex<GameSettings> = Mutex::new(GameSettings {
     cockpit_view_pitch_deg: -6.0,
     show_aircraft_names: true,
     hud_stays_with_jet: true,
+    // The engine's own default
+    vsync: true,
     head_tracking: default_head_tracking(),
 });
+
+/// Pushes the settings the engine itself holds (not read by gameplay code
+/// each frame) to it - called whenever the Settings menu changes one.
+pub fn apply(app: &mut App) {
+    let vsync = GAME_SETTINGS.lock().unwrap().vsync;
+    app.renderer.set_vsync(vsync);
+}

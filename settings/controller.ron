@@ -29,6 +29,7 @@
         "look_up",
         "look_down",
         "fix_view",
+        "recenter_view",
         "zoom_in",
         "zoom_out",
         "zoom_axis",

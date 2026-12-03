@@ -2,7 +2,6 @@ use pankarta_software::prelude::*;
 
 use crate::prefabs::aircraft::airframe::Airframe;
 use crate::prefabs::aircraft::avionics::avionics::Avionics;
-use crate::prefabs::aircraft::flight_controls::controls::gear::GearLever;
 use crate::prefabs::aircraft::flight_controls::flight_controls::FlightControls;
 use crate::prefabs::aircraft::powerplant::powerplant::Powerplant;
 use crate::prefabs::aircraft::powerplant::EngineRole;
@@ -134,7 +133,8 @@ fn chocks(id: &str, transform: Transform3D, wheels: &[(Vector3<f32>, f32)]) -> N
 
 impl Behavior for Aircraft {
     fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App) {
-        if node.get_property::<Player>().is_some() {
+        // Paused, the keys are the pause menu's
+        if node.get_property::<Player>().is_some() && !app.time.is_paused() {
             self.flight_controls
                 .read_input(&app.input, app.time.delta_time);
             // The ground crew: chocks in (stopped on the wheels) or out
@@ -180,9 +180,10 @@ impl Behavior for Aircraft {
             let grounded = self.airframe.landing_gear.grounded();
             self.sensors.measure(body, &atmosphere, grounded, dt);
         }
-        let gear_down = self.airframe.landing_gear.lever() == GearLever::Down;
-        let nws = self.airframe.landing_gear.nws_engaged();
-        self.avionics.update(&self.sensors, gear_down, nws);
+        self.sensors.measure_radar_altitude(&node.id, &app.physics, &atmosphere);
+        let gear = &self.airframe.landing_gear;
+        let (lever, state, nws) = (gear.lever(), gear.get_state(), gear.nws_engaged());
+        self.avionics.update(&self.sensors, (lever, state), nws, dt);
         let commands = self.flight_controls.commands(&self.sensors, dt);
         self.airframe.command(&commands, dt);
         self.flight_controls

@@ -19,6 +19,7 @@ use pankarta_software::prelude::*;
 use sdl2::sys::KeyCode;
 
 use super::battleground::battleground::Battleground;
+use super::pause_menu;
 use super::ui;
 
 pub struct Play {
@@ -96,7 +97,8 @@ impl Play {
                     .with_property(
                         Atmosphere::STANDARD
                             .with_sea_level(Ocean::default().sea_level())
-                            .with_wind(0.0, 14.0),
+                            // Straight down the runway, into the jets' noses as they take off east
+                            .with_wind(runway_heading_deg(), 14.0),
                     ),
             )
             .unwrap();
@@ -121,6 +123,8 @@ impl Play {
 
         // Top left: the frame rate and where the camera is - see ui.rs.
         scene.spawn_node(app, ui::node("Camera")).unwrap();
+        // Escape's menu, hidden until then
+        pause_menu::spawn(scene, app);
 
         scene
             .spawn_node(
@@ -223,18 +227,19 @@ impl Play {
 
 /*
     Shadows for flying: from the cockpit out to 4 km (hills, buildings, trees and the other jets cast
-    them from the air). 6 maps spread evenly from `near` to `distance`, each (4000 / 2)^(1/5) = 4.6x
-    the one before, reaching ~2 m, 9 m, 42 m, 190 m, 870 m and 4 km. At 1024 texels a map that's
-    millimetres in the cockpit (canopy frame, panel), ~0.2 m around the jet on the runway and ~10 m
-    for the far hills - where a texel is that small on screen anyway. 1024 maps: 4 MB each, 24 MB for
-    the six (and as much for the cached still casters).
+    them from the air). 6 maps spread evenly from `near` to `distance`, each (4000 / 1.2)^(1/5) = 5.1x
+    the one before, reaching ~1.2 m, 6 m, 31 m, 156 m, 790 m and 4 km. At 2048 texels (over 2.5x the
+    reach) a texel is ~1.5 mm in the cockpit, where the panel is so close to the eye that 5 mm ones
+    showed as blur, ~4 cm around the jet on the runway and ~5 m for the far hills. `near` much lower
+    would put the footwells and consoles in the second map, visibly blurrier. 2048 maps: 16 MB each,
+    96 MB for the six (and as much for the cached still casters).
 */
 const SHADOWS: Shadows = Shadows {
     enabled: true,
     distance: 4_000.0,
     cascades: 6,
-    near: 2.0,
-    resolution: 1024,
+    near: 1.2,
+    resolution: 2048,
     softness: 1.0, // edges fade over ~1.5 texels
     blur: 0.0,
     on_transparent: true,
@@ -267,6 +272,12 @@ fn on_runway(along: f32, across: f32, above: f32) -> Vector3<f32> {
     RUNWAY_WEST + forward * along + right * across + Vector3::y() * above
 }
 
+// The runway's heading toward its east end, the weather way: degrees from north (-Z), 90 east (+X). ~118°
+fn runway_heading_deg() -> f32 {
+    let forward = RUNWAY_EAST - RUNWAY_WEST;
+    forward.x.atan2(-forward.z).to_degrees().rem_euclid(360.0)
+}
+
 // Nose (-Z) down the runway toward the east end, pitched up with its slope
 fn runway_heading() -> UnitQuaternion<f32> {
     let forward = (RUNWAY_EAST - RUNWAY_WEST).normalize();
@@ -297,6 +308,12 @@ fn parked((along, surface): (f32, f32)) -> Transform3D {
 
 impl SceneBehaviour for Play {
     fn update(&mut self, scene: &mut Scene, app: &mut App, _ctx: &mut FrameContext) {
+        // Escape: the pause menu. While it's up the game stands still, and none of the keys below do anything
+        pause_menu::update(scene, app);
+        if pause_menu::is_open(app) {
+            return;
+        }
+
         // Its data.ron's edits, live; and every aircraft's name over it.
         self.flight_manager.update(scene, app.time.delta_time);
         self.flight_manager.update_name_tags(scene, app, false);
@@ -341,7 +358,12 @@ impl SceneBehaviour for Play {
         self.ocean
             .update(scene, "world", app.time.delta_time, &app.origin);
         aerial_perspective::set_view(scene, app);
-        draw_hud(scene, app);
+        // Behind the pause menu the HUD's symbology would show through the backdrop
+        if pause_menu::is_open(app) {
+            hud::clear(app);
+        } else {
+            draw_hud(scene, app);
+        }
     }
 }
 
