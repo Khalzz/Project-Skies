@@ -13,6 +13,7 @@ use crate::ext::input::InputExt;
 use crate::game_settings::GAME_SETTINGS;
 use crate::head_tracking;
 use crate::prefabs::aircraft::aircraft::Aircraft;
+use crate::prefabs::camera::buffet::Buffet;
 use crate::prefabs::camera::camera_view::{CameraKind, CameraView};
 use crate::prefabs::camera::head_motion::{HeadInput, HeadMotion};
 
@@ -45,6 +46,7 @@ pub struct Camera {
     fov: Option<(f32, f32)>, // (now, where the wheel is taking it); None until the view sets it
     mouse: Vector2<f32>,
     head: HeadMotion,
+    buffet: Buffet, // the shaking of a hard pull, in the cockpit only
     cockpit_look: Vector2<f32>, // the head's turn (yaw left +, pitch up +), degrees
     view_pitch: f32,            // the "cockpit view angle" setting, eased toward
     zoom_lever: Option<f32>,    // where the zoom lever was the last time it set the zoom
@@ -63,6 +65,7 @@ impl Camera {
             fov: None,
             mouse: Vector2::zeros(),
             head: HeadMotion::new(),
+            buffet: Buffet::new(),
             cockpit_look: Vector2::zeros(),
             // Already at the setting, so the cockpit doesn't start by tilting to it
             view_pitch: GAME_SETTINGS.lock().unwrap().cockpit_view_pitch_deg,
@@ -142,11 +145,16 @@ impl Camera {
 
 impl Camera {
     /*
-        The pilot's eye: the seat's resting eye, moved by the G the head feels, the pilot's look (mouse or head
+        The pilot's eye: the seat's resting eye, moved by the G the head feels, the buffet, the pilot's look (mouse or head
         tracker) and the twist of looking over a shoulder
     */
     fn cockpit(&self, transform: &Transform3D, view: &CameraView) -> Transform3D {
-        let head = self.head.pose(GAME_SETTINGS.lock().unwrap().head_g_reaction);
+        let (g_reaction, buffet_shake) = {
+            let settings = GAME_SETTINGS.lock().unwrap();
+            (settings.head_g_reaction, settings.buffet_shake)
+        };
+        let head = self.head.pose(g_reaction);
+        let (shake, shake_turn) = self.buffet.pose(buffet_shake);
 
         // The tracker's own axes are the pilot's: right, up, toward the screen
         let tracked = head_tracking::tracked_pose();
@@ -172,10 +180,10 @@ impl Camera {
         let behind = (turned.abs() / std::f32::consts::PI).powf(curve);
         let shoulder = Vector3::new(-side * turned.signum(), up, -forward) * behind;
 
-        let eye = view.offset + shoulder + head.offset + tracked_offset;
+        let eye = view.offset + shoulder + head.offset + shake + tracked_offset;
         Transform3D {
             position: transform.position + transform.rotation * eye,
-            rotation: transform.rotation * head.tilt * tracked_turn * ahead * look,
+            rotation: transform.rotation * head.tilt * shake_turn * tracked_turn * ahead * look,
             ..Default::default()
         }
     }
@@ -269,6 +277,7 @@ impl Behavior for Camera {
                 vertical_g: sensors.load_factor,
             };
             self.head.update(input, dt);
+            self.buffet.update(sensors.alpha, sensors.dynamic_pressure, sensors.weight_on_wheels, dt);
         }
         if self.index >= count {
             self.index = 0;

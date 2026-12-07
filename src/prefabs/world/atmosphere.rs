@@ -14,6 +14,7 @@ const HEAT_RATIO: f32 = 1.4;
 const GRAVITY: f32 = 9.80665;
 const LAPSE_RATE: f32 = 0.0065; // K per meter, up to the tropopause
 const KNOTS_PER_MS: f32 = 1.943_844;
+const HUMIDITY_HEIGHT: f32 = 6_000.0; // meters up for the relative humidity to fall to 37% of the sea's
 const TROPOPAUSE: f32 = 11_000.0; // meters; above it the temperature stops falling
 
 #[derive(Debug, Clone, Copy)]
@@ -22,6 +23,8 @@ pub struct Air {
     pub temperature: f32,    // K
     pub pressure: f32,       // Pa
     pub speed_of_sound: f32, // m/s
+    pub vapor_pressure: f32, // Pa, the water vapor's share of the pressure: how much water is in it
+    pub dew_point: f32,      // K; cooled to it, the air's water turns to cloud
 }
 
 // Weather convention: `from` is the heading it blows from (0 north = -Z, 90 east = +X)
@@ -36,6 +39,7 @@ pub struct Atmosphere {
     pub sea_level: f32,             // height of the sea, meters (in the world; `of` hands it in the scene's local numbers)
     pub sea_level_temperature: f32, // K
     pub sea_level_pressure: f32,    // Pa
+    pub humidity: f32,              // relative, at sea level: 0 bone dry .. 1 fog
     pub wind: Wind,
 }
 
@@ -44,6 +48,7 @@ impl Atmosphere {
         sea_level: 0.0,
         sea_level_temperature: 288.15,
         sea_level_pressure: 101_325.0,
+        humidity: 0.5,
         wind: Wind {
             from: 0.0,
             speed: 0.0,
@@ -67,6 +72,11 @@ impl Atmosphere {
 
     pub fn with_sea_level(mut self, sea_level: f32) -> Atmosphere {
         self.sea_level = sea_level;
+        self
+    }
+
+    pub fn with_humidity(mut self, humidity: f32) -> Atmosphere {
+        self.humidity = humidity;
         self
     }
 
@@ -105,13 +115,34 @@ impl Atmosphere {
             (tropopause_temperature, pressure)
         };
 
+        let humidity = self.humidity * (-altitude.max(0.0) / HUMIDITY_HEIGHT).exp();
+        let vapor_pressure = humidity.clamp(0.001, 1.0) * saturation_pressure(temperature);
+
         Air {
             density: pressure / (GAS_CONSTANT * temperature),
             temperature,
             pressure,
             speed_of_sound: (HEAT_RATIO * GAS_CONSTANT * temperature).sqrt(),
+            vapor_pressure,
+            dew_point: dew_point(vapor_pressure),
         }
     }
+}
+
+// How water vapor saturates air (the Magnus formula): Pa at 0 °C, and how it grows with the temperature
+const SATURATION: f32 = 611.2;
+const MAGNUS: (f32, f32) = (17.62, 243.12); // -, °C
+
+// The most water vapor air at `temperature` (K) holds, as its pressure (Pa)
+fn saturation_pressure(temperature: f32) -> f32 {
+    let celsius = temperature - 273.15;
+    SATURATION * (MAGNUS.0 * celsius / (MAGNUS.1 + celsius)).exp()
+}
+
+// The temperature (K) at which that much water vapor is the most air holds
+fn dew_point(vapor_pressure: f32) -> f32 {
+    let x = (vapor_pressure / SATURATION).ln();
+    MAGNUS.1 * x / (MAGNUS.0 - x) + 273.15
 }
 
 impl Default for Atmosphere {

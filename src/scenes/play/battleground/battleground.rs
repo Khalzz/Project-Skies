@@ -53,7 +53,7 @@ impl Battleground {
         let id = format!("{coalition:?}-{}", self.units.len()).to_lowercase();
 
         let node = match unit {
-            BattleUnit::Aircraft { unit } => unit.prefab(id.clone(), transform),
+            BattleUnit::Aircraft { unit } => unit.prefab(app, id.clone(), transform),
             BattleUnit::Ground { unit } => {
                 ground_unit::ground_unit(&id, transform.position, unit.unit_type().clone())
                     .with_property(transform)

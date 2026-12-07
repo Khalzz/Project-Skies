@@ -24,28 +24,24 @@ use crate::prefabs::aircraft::flight_controls::flight_controls::FlightControls;
 use crate::prefabs::aircraft::powerplant::powerplant::Powerplant;
 use crate::prefabs::aircraft::powerplant::{Engine, EngineRole, Spool, ThrustMap, ThrustStage};
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
+use crate::prefabs::aircraft::vapor::Vapor;
 use crate::prefabs::camera::camera_view::{CameraView, Cameras};
 
 impl Aircraft {
     pub fn f16() -> Aircraft {
         // GE F110-GE-129: idle ~4 kN, military (max dry) ~76 kN, afterburner from ~88 kN to ~129 kN.
         // Dry thrust grows faster near the top of the lever, so it takes two stages.
+        // The lever's stops are where a real throttle's are (a TECS): military power at 73%, the least afterburner
+        // (1%) at 83%. Each holds a little around its stop, so a lever resting there doesn't wander off it.
+        let dry = |lever, thrust| ThrustStage { lever, thrust, afterburner: false };
+        let wet = |lever, thrust| ThrustStage { lever, thrust, afterburner: true };
         let f110 = ThrustMap::new(vec![
-            ThrustStage {
-                lever: (0.0, 0.5),
-                thrust: (0.03, 0.18),
-                afterburner: false,
-            },
-            ThrustStage {
-                lever: (0.5, 0.85),
-                thrust: (0.18, 0.59),
-                afterburner: false,
-            },
-            ThrustStage {
-                lever: (0.85, 1.0),
-                thrust: (0.68, 1.0),
-                afterburner: true,
-            },
+            dry((0.0, 0.42), (0.03, 0.18)),
+            dry((0.42, 0.72), (0.18, 0.59)),
+            dry((0.72, 0.82), (0.59, 0.59)), // military, up to the afterburner's gate
+            wet((0.82, 0.825), (0.68, 0.6832)), // lighting
+            wet((0.825, 0.835), (0.6832, 0.6832)), // the least afterburner
+            wet((0.835, 1.0), (0.6832, 1.0)),
         ]);
         let engines = vec![Engine::new(
             EngineRole::Main,
@@ -407,8 +403,29 @@ impl Aircraft {
             ),
             cameras,
             sensors: Sensors::default(),
+            vapor: Vapor::default(),
             debug: false,
             chocks_placed: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_throttles_stops_are_military_and_the_least_afterburner() {
+        let jet = Aircraft::f16();
+        let map = &jet.powerplant.engines()[0].thrust_map;
+        for lever in [0.725, 0.73, 0.735, 0.78] {
+            assert!(!map.stage(lever).afterburner && map.thrust(lever) == 0.59, "{lever}");
+        }
+        let (lights, full) = map.afterburner_range().unwrap();
+        for lever in [0.826, 0.83, 0.834] {
+            let lit = (map.thrust(lever) - lights) / (full - lights);
+            assert!(map.stage(lever).afterburner && (lit - 0.01).abs() < 1e-3, "{lever}: {lit}");
+        }
+        assert!((map.thrust(0.0) - 0.03).abs() < 1e-6 && (map.thrust(1.0) - 1.0).abs() < 1e-6);
     }
 }

@@ -1,0 +1,24 @@
+// vapor_cone.wgsl's settings - the vapor cone near Mach 1 (see prefabs/aircraft/vapor.rs, which sets
+// `strength` from the Mach number and how humid the air is). Saved while the game runs, they apply
+// right away.
+(
+    kind: Surface,
+    pass: "transparent",
+    blend: Alpha,
+    cull: None,             // both sides of it show
+    depth_write: false,
+    casts_shadows: false,
+    reads: [Depth],         // to fade where it meets the jet instead of cutting into it
+    params: {
+        "color": (1.0, 1.0, 1.0),
+        "strength": 0.0,        // 0 nothing .. 1 as much as it gets
+        "opacity": 0.14,        // of one shell, seen straight on
+        "flow_speed": 22.0,     // m/s the wisps run back
+        "wisps": 0.9,           // how many per meter: higher, finer
+        "stretch": 2.5,         // how much longer than wide they are
+        "raggedness": 0.6,      // 0 an even cone .. 1 torn to shreds
+        "front_fade": 0.6,      // how much of its length it takes to gather
+        "back_fade": 0.06,      // the same for where it ends: lower, sharper
+        "soft_edge": 0.3,       // m it fades over where it meets the jet
+    },
+)

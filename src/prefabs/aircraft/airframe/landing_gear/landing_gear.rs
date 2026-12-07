@@ -62,6 +62,7 @@ pub struct LandingGear {
     legs: Vec<GearLeg>,
     steer_angle: f32,
     grounded: bool, // a leg's reach finds the ground: the lever locks, like a weight-on-wheels switch
+    no_room: bool,  // retracted, with the ground too close for the legs to come out: they'd throw the jet up
     brakes: [f32; 2],            // asked of each main wheel's brake (left, right)
     nose_steering: Option<f32>,  // the pedals' share of the NWS authority while it's engaged; None, castoring
     chocks: bool,                // chocks against every wheel (the ground crew's)
@@ -121,6 +122,7 @@ impl LandingGear {
             legs: legs,
             steer_angle: 0.0,
             grounded: false,
+            no_room: false,
             brakes: [0.0, 0.0],
             nose_steering: None,
             // Parked: a jet starts chocked, until the crew takes them out (dropped at once if it starts flying)
@@ -189,7 +191,7 @@ impl LandingGear {
     }
 
     pub fn down(&mut self) {
-        if self.gear_lever == GearLever::Down || self.grounded {
+        if self.gear_lever == GearLever::Down || self.grounded || self.no_room {
             return;
         }
 
@@ -216,7 +218,7 @@ impl LandingGear {
         self.move_gear(dt);
 
         self.find_contacts(id, physics);
-        self.grounded = self.legs.iter().any(|leg| leg.contact.is_some());
+        self.read_contacts();
         // Chocks only stay with a jet on its wheels: one spawned in the air never had any
         self.airborne = if self.grounded { 0.0 } else { self.airborne + dt };
         if self.airborne > CHOCKS_AIRBORNE {
@@ -224,10 +226,6 @@ impl LandingGear {
         }
 
         if self.deployed <= 0.0 {
-            for leg in &mut self.legs {
-                leg.contact = None;
-                leg.anchor = None;
-            }
             self.stopped = false;
             self.chocks = false;
             return;
@@ -339,6 +337,24 @@ impl LandingGear {
 
         if jumped {
             self.chocks = false;
+        }
+    }
+
+    // What the ground under the legs means: standing on them, or, with them up in their wells, only whether there's
+    // room for them to come out. Retracted they touch nothing, however low the jet flies
+    fn read_contacts(&mut self) {
+        let retracted = self.deployed <= 0.0;
+        self.grounded = !retracted && self.legs.iter().any(|leg| leg.contact.is_some());
+        self.no_room = retracted
+            && self
+                .legs
+                .iter()
+                .any(|leg| leg.contact.as_ref().is_some_and(|contact| contact.compression > leg.spec.stroke));
+        if retracted {
+            for leg in &mut self.legs {
+                leg.contact = None;
+                leg.anchor = None;
+            }
         }
     }
 
@@ -474,5 +490,56 @@ fn effective_mass(body: &RigidBody, point: Vector3<f32>, direction: Vector3<f32>
         1.0 / inverse
     } else {
         0.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The ground this far under the jet's origin
+    fn over_ground(gear: &mut LandingGear, height: f32) {
+        for leg in &mut gear.legs {
+            let compression = leg.spec.length - height;
+            leg.contact = (compression >= 0.0).then(|| Contact {
+                ground: Default::default(),
+                point: Vector3::zeros(),
+                compression,
+                closing_speed: 0.0,
+                load: 0.0,
+            });
+        }
+        gear.read_contacts();
+    }
+
+    #[test]
+    fn retracted_it_never_stands_on_the_ground_and_comes_down_if_it_fits() {
+        let mut gear = LandingGear::new(GearLever::Up);
+        over_ground(&mut gear, 2.0);
+        assert!(!gear.grounded() && gear.wheels_on_ground().is_none());
+        gear.down();
+        assert!(gear.lever() == GearLever::Down, "low, but there's room");
+
+        let mut gear = LandingGear::new(GearLever::Up);
+        over_ground(&mut gear, 0.9);
+        assert!(!gear.grounded());
+        gear.down();
+        assert!(gear.lever() == GearLever::Up, "on its belly");
+        over_ground(&mut gear, 10.0);
+        gear.down();
+        assert!(gear.lever() == GearLever::Down);
+    }
+
+    #[test]
+    fn standing_on_it_it_stays_down() {
+        let mut gear = LandingGear::new(GearLever::Down);
+        over_ground(&mut gear, 2.08);
+        assert!(gear.grounded());
+        gear.up();
+        assert!(gear.lever() == GearLever::Down);
+        over_ground(&mut gear, 10.0);
+        assert!(!gear.grounded());
+        gear.up();
+        assert!(gear.lever() == GearLever::Up);
     }
 }

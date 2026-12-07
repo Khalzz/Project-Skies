@@ -156,6 +156,11 @@ impl Surface {
         self
     }
 
+    // The section's thickest over its chord
+    pub fn thickness(&self) -> f32 {
+        self.thickness
+    }
+
     /*
         Its solid shape, from the same planform the air sees: each corner half the local thickness above and
         below it along its lift side (the thickness follows the chord, so the root is deep and the tip thin), the
@@ -239,7 +244,7 @@ impl Surface {
     }
 
     // Its lift side: +Y for a wing or stabilator on either side, sideways for a fin
-    fn up(&self) -> Vector3<f32> {
+    pub fn up(&self) -> Vector3<f32> {
         let up = self.span_axis.cross(&-Vector3::z()).normalize();
         if up.y < 0.0 {
             -up

@@ -1,0 +1,24 @@
+// vapor.wgsl's settings - the condensation over a wing (see prefabs/aircraft/vapor.rs, which sets
+// `strength` from how hard the jet pulls and how humid the air is). Saved while the game runs, they
+// apply right away.
+(
+    kind: Surface,
+    pass: "transparent",
+    blend: Alpha,
+    cull: None,             // seen from under the wing too
+    depth_write: false,
+    casts_shadows: false,
+    reads: [Depth],         // to fade where it meets the jet instead of cutting into it
+    params: {
+        "color": (1.0, 1.0, 1.0),
+        "strength": 0.0,        // 0 nothing .. 1 as much as it gets
+        "coverage": 0.8,        // how much of the wing it spreads over at full strength: 1 nearly all of it
+        "position": 0.0,        // moves it along the wing: 0.1 farther back, -0.1 farther forward
+        "opacity": 0.25,        // of one sheet, seen straight on
+        "flow_speed": 16.0,     // m/s the wisps run back over the wing
+        "wisps": 1.6,           // how many per meter across the wing: higher, finer
+        "stretch": 4.0,         // how much longer than wide they are
+        "raggedness": 0.8,      // 0 an even sheet .. 1 torn to shreds
+        "soft_edge": 0.06,      // m it fades over where it meets the jet
+    },
+)

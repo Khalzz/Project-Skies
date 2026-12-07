@@ -6,6 +6,7 @@ use crate::prefabs::aircraft::flight_controls::flight_controls::FlightControls;
 use crate::prefabs::aircraft::powerplant::powerplant::Powerplant;
 use crate::prefabs::aircraft::powerplant::EngineRole;
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
+use crate::prefabs::aircraft::vapor::Vapor;
 use crate::prefabs::world::atmosphere::Atmosphere;
 use crate::prefabs::camera::camera_view::{CameraView, Cameras};
 use crate::scenes::play::battleground::battleground::Player;
@@ -35,6 +36,7 @@ pub struct Aircraft {
     pub flight_controls: FlightControls,
     pub cameras: Cameras,
     pub sensors: Sensors,
+    pub vapor: Vapor, // the condensation over its wings and off their tips
     pub debug: bool, // draws its forces and aero gizmos (F5 in the sandbox)
     pub(crate) chocks_placed: bool, // the chocks' model is on the ground at its wheels
 }
@@ -45,11 +47,11 @@ impl Aircraft {
         Aircraft::f16()
     }
 
-    pub fn prefab(mut self, id: String, transform: Transform3D) -> Node {
+    pub fn prefab(mut self, app: &mut App, id: String, transform: Transform3D) -> Node {
         // The node takes the colliders; the aircraft doesn't need them after spawning
         let colliders = self.airframe.take_colliders();
 
-        Node::new(id)
+        let node = Node::new(id)
             .with_property(transform)
             .with_property(
                 Model::file("planes/f16/model/f16.glb").transform(Transform3D {
@@ -66,7 +68,9 @@ impl Aircraft {
                     ))
                     .angular_damping(2.0),
             )
-            .with_property(colliders)
+            .with_property(colliders);
+        self.vapor
+            .attach(node, &self.airframe.surfaces, app)
             .with_behavior(self)
     }
 }
@@ -143,6 +147,7 @@ impl Behavior for Aircraft {
             }
         }
         self.show_chocks(node, scene);
+        self.vapor.place(&node.id, scene);
 
         if let Some(model) = node.get_property_mut::<Model>() {
             self.airframe.landing_gear.place_wheels(model, 14.0);
@@ -180,6 +185,8 @@ impl Behavior for Aircraft {
             let grounded = self.airframe.landing_gear.grounded();
             self.sensors.measure(body, &atmosphere, grounded, dt);
         }
+        let air = atmosphere.air_at(atmosphere.sea_level + self.sensors.altitude);
+        self.vapor.step(&self.sensors, &air, dt);
         self.sensors.measure_radar_altitude(&node.id, &app.physics, &atmosphere);
         let gear = &self.airframe.landing_gear;
         let (lever, state, nws) = (gear.lever(), gear.get_state(), gear.nws_engaged());

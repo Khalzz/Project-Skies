@@ -34,7 +34,8 @@ impl Play {
     pub fn new(scene: &mut Scene, app: &mut App, environment: Environment) -> Self {
         app.renderer.set_environment(environment);
         app.renderer.frame_plan = crate::frame_plans::sandbox();
-        app.renderer.set_shadows(SHADOWS);
+        // Video > Shadow quality (see game_settings::ShadowQuality)
+        app.renderer.set_shadows(crate::game_settings::shadows());
         // The cockpit's head-up display (see avionics/hud.rs)
         app.add_line_set(HUD_LINES, false);
         app.add_text_set(HUD_TEXT, false);
@@ -97,6 +98,8 @@ impl Play {
                     .with_property(
                         Atmosphere::STANDARD
                             .with_sea_level(Ocean::default().sea_level())
+                            // Sea air: a hard turn down low makes vapor (see aircraft/vapor.rs)
+                            .with_humidity(0.65)
                             // Straight down the runway, into the jets' noses as they take off east
                             .with_wind(runway_heading_deg(), 14.0),
                     ),
@@ -226,26 +229,6 @@ impl Play {
 }
 
 /*
-    Shadows for flying: from the cockpit out to 4 km (hills, buildings, trees and the other jets cast
-    them from the air). 6 maps spread evenly from `near` to `distance`, each (4000 / 1.2)^(1/5) = 5.1x
-    the one before, reaching ~1.2 m, 6 m, 31 m, 156 m, 790 m and 4 km. At 2048 texels (over 2.5x the
-    reach) a texel is ~1.5 mm in the cockpit, where the panel is so close to the eye that 5 mm ones
-    showed as blur, ~4 cm around the jet on the runway and ~5 m for the far hills. `near` much lower
-    would put the footwells and consoles in the second map, visibly blurrier. 2048 maps: 16 MB each,
-    96 MB for the six (and as much for the cached still casters).
-*/
-const SHADOWS: Shadows = Shadows {
-    enabled: true,
-    distance: 4_000.0,
-    cascades: 6,
-    near: 1.2,
-    resolution: 2048,
-    softness: 1.0, // edges fade over ~1.5 texels
-    blur: 0.0,
-    on_transparent: true,
-};
-
-/*
     Mataveri's runway on the Isla de Pascua model (its "Runway" mesh, the model at the world's origin):
     the centre of each end, from the mesh's ends. 45 m wide, 3301 m long, climbing 60 m from the
     west end (78.27 m) to the east one (138.56 m) - the real one's slope - with no slope across it.
@@ -327,6 +310,22 @@ impl SceneBehaviour for Play {
         if app.input.is_action_just_pressed("toggle_colliders_debug") {
             let physics = &mut app.renderer.debug.physics;
             physics.colliders = !physics.colliders;
+        }
+        // F12: steps through the shadow debug views - off, then which map
+        // each pixel reads (red nearest, then green, blue, yellow, cyan,
+        // magenta), then the maps themselves (bottom left, nearest first),
+        // then every model's edges, then off again
+        if app.input.is_action_just_pressed("toggle_shadow_cascades") {
+            let debug = &mut app.renderer.debug;
+            let (cascades, maps, wireframe) = match (debug.shadow_cascades, debug.shadows, debug.wireframe) {
+                (false, false, false) => (true, false, false),
+                (true, false, false) => (false, true, false),
+                (false, true, false) => (false, false, true),
+                _ => (false, false, false),
+            };
+            debug.shadow_cascades = cascades;
+            debug.shadows = maps;
+            debug.wireframe = wireframe;
         }
 
         // Space: the camera looks at the next unit (the player stays the one flown)

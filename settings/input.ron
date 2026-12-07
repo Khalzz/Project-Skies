@@ -82,6 +82,9 @@
         // and aero gizmos, F6: the colliders.
         (action: "toggle_forces_debug", bindings: [Key("F5")]),
         (action: "toggle_colliders_debug", bindings: [Key("F6")]),
+        // F12: steps through the shadow debug views - which shadow map each
+        // pixel reads, the maps themselves, every model's edges, off.
+        (action: "toggle_shadow_cascades", bindings: [Key("F12")]),
         (action: "toggle_debug_mouse", bindings: [Key("F7")]),
         // F8: the heat view - what an IR seeker sees.
         (action: "toggle_heat_view", bindings: [Key("F8")]),

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::rebind_modal;
 use crate::ext::input::InputExt;
 use crate::game_settings::{
-    GameSettings, HeadTrackingSource, COCKPIT_VIEW_PITCH_MAX, GAME_SETTINGS, HEAD_G_REACTION_MAX,
+    GameSettings, HeadTrackingSource, ShadowQuality, BUFFET_SHAKE_MAX, COCKPIT_VIEW_PITCH_MAX, GAME_SETTINGS, HEAD_G_REACTION_MAX,
 };
 use crate::head_tracking;
 use crate::selected_level::{SelectedLevel, SELECTED_LEVEL};
@@ -270,6 +270,23 @@ fn video_settings(app: &mut App) -> UiNode {
             ),
         )
         .set_child(
+            "BuffetShake",
+            settings_slider_row(
+                app,
+                "Video",
+                "BuffetShake",
+                "Cockpit buffet shake",
+                SliderRange {
+                    min: 0.0,
+                    max: BUFFET_SHAKE_MAX,
+                    step: 0.01,
+                    format: percent_text,
+                },
+                |settings| settings.buffet_shake,
+                |settings, value| settings.buffet_shake = value,
+            ),
+        )
+        .set_child(
             "CockpitViewPitch",
             settings_slider_row(
                 app,
@@ -319,6 +336,59 @@ fn video_settings(app: &mut App) -> UiNode {
                 |settings| settings.vsync = !settings.vsync,
             ),
         )
+        .set_child("ShadowQuality", shadow_quality_row(app))
+}
+
+/// Video > Shadow quality: the preset's name between two step arrows, like
+/// the head-tracking method. Each step takes effect at once (in the pause
+/// menu, on the flight behind it).
+fn shadow_quality_row(app: &mut App) -> UiNode {
+    let selected = GAME_SETTINGS.lock().unwrap().shadow_quality;
+    settings_row(app, "Shadow quality").set_child(
+        "Control",
+        UiNode::container()
+            .set_orientation(Orientation::Horizontal)
+            .set_background_color(UiColor::TRANSPARENT)
+            .set_size(SizeValue::Fit, SizeValue::Fit)
+            .set_child_anchor(Anchor::Start, Anchor::Center)
+            .set_gap(10.0)
+            .set_child(
+                "Left",
+                step_triangle(true, |ui, app| step_shadow_quality(ui, app, -1)),
+            )
+            .set_child(
+                "Middle",
+                label(selected.label())
+                    .set_text_color(METHOD_TEXT)
+                    .set_align(glyphon::cosmic_text::Align::Center)
+                    .set_size(SizeValue::Pixels(100.0), SizeValue::Fit),
+            )
+            .set_child(
+                "Right",
+                step_triangle(false, |ui, app| step_shadow_quality(ui, app, 1)),
+            ),
+    )
+}
+
+/// Moves the shadow quality `delta` presets along (wrapping), pushes it to
+/// the renderer, and rewrites the shown name.
+fn step_shadow_quality(ui: &mut impl GameUi, app: &mut App, delta: isize) {
+    let next = {
+        let mut settings = GAME_SETTINGS.lock().unwrap();
+        let all = ShadowQuality::ALL;
+        let index = all
+            .iter()
+            .position(|quality| *quality == settings.shadow_quality)
+            .unwrap_or(0);
+        let next = all[(index as isize + delta).rem_euclid(all.len() as isize) as usize];
+        settings.shadow_quality = next;
+        next
+    };
+    crate::game_settings::apply(app);
+    let path = "Settings/Content/Video/ShadowQuality/Control/Middle";
+    if let Some(name) = ui.ui_node(path).and_then(|n| n.as_label_mut()) {
+        name.set_text(next.label());
+    }
 }
 
 /// The Head Tracking tab. The method row is a `settings_row`; the picker and
@@ -675,7 +745,7 @@ fn settings_toggle_row(
                 flip(&mut settings);
                 read(&settings)
             };
-            // The ones the engine holds (vsync) take effect now
+            // The ones the engine holds (vsync, shadows) take effect now
             crate::game_settings::apply(app);
             if let Some(switch) = ui.ui_node(&switch_path) {
                 set_toggle_switch(switch, on);

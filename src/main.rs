@@ -1,4 +1,5 @@
 use pankarta_software::prelude::*;
+use pankarta_software::rendering::graphics_backend::GraphicsBackend;
 use pankarta_software::rendering::enviroment::environment::SkyboxFaces;
 use pankarta_software::window::WindowMode;
 
@@ -40,13 +41,14 @@ pub fn skybox() -> Environment {
 
 #[tokio::main]
 async fn main() {
-    let mut app = match App::new().await {
+    let mut app = match App::new_with_backend(graphics_backend()).await {
         Ok(app) => app,
         Err(error) => {
             eprintln!("Something went wrong in the definition of the app: {error}");
             return;
         }
     };
+    println!("Drawing with {}", app.renderer.backend());
     app.window.set_title("Pankarta Software");
     if let Err(error) = app.window.set_window_mode(WindowMode::Fullscreen) {
         eprintln!("{error}");
@@ -99,6 +101,21 @@ async fn main() {
 
     app.scene_manager.open_scene(first_scene());
     app.run();
+}
+
+/// The graphics API to draw with: the engine's pick (`Auto` - DirectX 12
+/// first on Windows, where Vulkan shows old frames; see the engine's
+/// docs/graphics_backend.md) - or the SKIES_BACKEND environment variable's
+/// ("auto", "vulkan", "dx12", "metal", "opengl"), to compare them. Picked
+/// once at startup: changing it takes a restart.
+fn graphics_backend() -> GraphicsBackend {
+    let Ok(key) = std::env::var("SKIES_BACKEND") else {
+        return GraphicsBackend::Auto;
+    };
+    GraphicsBackend::from_key(&key).unwrap_or_else(|| {
+        eprintln!("SKIES_BACKEND: no graphics API named '{key}' - auto, vulkan, dx12, metal or opengl");
+        GraphicsBackend::Auto
+    })
 }
 
 /// The scenes registered above, by name - what `cargo run -- <scene>` can
