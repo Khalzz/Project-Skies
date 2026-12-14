@@ -1,6 +1,6 @@
 use nalgebra::{UnitQuaternion, UnitVector3, Vector3};
 use pankarta_software::{
-    rendering::gizmos::{GizmoColor, GizmoDrawer, Pose},
+    gizmos::{GizmoColor, GizmoDrawer, Pose},
     scene_manager::node::properties::Model,
 };
 

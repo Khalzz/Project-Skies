@@ -39,6 +39,7 @@ pub struct SandboxUi {
 
 impl Behavior for SandboxUi {
     fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App) {
+        let _timed = pankarta_software::core::tooling::profile::scope("sandbox ui update");
         if app.input.is_just_pressed(InputSource::key(Key::F4)) {
             self.show_flight = !self.show_flight;
         }
@@ -67,6 +68,23 @@ impl Behavior for SandboxUi {
             }
         }
     }
+}
+
+// What's in the tanks, what it's burning and what the jet weighs with it
+fn fuel_line(aircraft: &Aircraft) -> String {
+    let fuel = &aircraft.powerplant.fuel;
+    if !fuel.has_tanks() {
+        return "fuel: no tanks".to_string();
+    }
+    let burn: f32 = aircraft.powerplant.engines().iter().map(|engine| fuel.burn_kg_s(engine)).sum();
+    format!(
+        "fuel {:.0} kg ({:.0}%)  burn {:.2} kg/s  mass {:.0} kg{}",
+        fuel.kg,
+        fuel.kg / fuel.capacity_kg * 100.0,
+        burn,
+        aircraft.airframe.mass.empty + fuel.kg,
+        if fuel.is_empty() { "  FLAMEOUT" } else { "" }
+    )
 }
 
 // What the aircraft `target` knows about itself, one line each
@@ -106,6 +124,7 @@ fn flight_lines(target: &Node, app: &App) -> Vec<String> {
             thrust / 1000.0,
             afterburner * 100.0
         ),
+        fuel_line(aircraft),
         format!(
             "gear {:?} ({:?})  weight on wheels {}",
             gear.lever(),

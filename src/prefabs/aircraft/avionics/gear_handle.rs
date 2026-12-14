@@ -61,11 +61,15 @@ impl GearHandle {
         };
     }
 
-    pub fn place(&self, model: &mut Model) {
+    // The handle where it is, and with `lit` its light
+    pub fn place(&self, model: &mut Model, lit: bool) {
         let Some(mesh) = model.mesh_mut(MESH) else { return };
         // Knob up is a turn back about +X: the knob points aft (+Z), and +X turns +Z toward -Y
         let swing = UnitQuaternion::from_axis_angle(&Vector3::x_axis(), -self.angle.to_radians());
         mesh.transform.rotation = swing * mesh.original_transform().rotation;
+        if !lit {
+            return;
+        }
 
         let (color, lit) = match self.light {
             HandleLight::Off => ([0.0; 3], 0.0),

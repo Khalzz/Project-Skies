@@ -7,7 +7,7 @@
 
 use nalgebra::Vector3;
 
-use pankarta_software::rendering::thick_lines::LineInstance;
+use pankarta_software::visuals::thick_lines::LineInstance;
 use pankarta_software::scene_manager::node::properties::{CameraLens, LookAt, Parent, Space, Transform3D};
 use pankarta_software::scene_manager::scene::Scene;
 
@@ -27,7 +27,7 @@ const KEY_COLOR: [f32; 4] = [0.55, 1.0, 0.6, 0.85];
 const GLOBAL_PARENT_COLOR: [f32; 4] = [0.75, 0.75, 0.75, 0.2];
 
 fn line(lines: &mut Vec<LineInstance>, from: Vector3<f32>, to: Vector3<f32>, color: [f32; 4]) {
-    lines.push(LineInstance { start: from.into(), end: to.into(), color, width: WIDTH });
+    lines.push(LineInstance::segment(from.into(), to.into(), color, WIDTH));
 }
 
 /// Every line for this frame. `skip_camera`: the camera node being looked

@@ -99,23 +99,23 @@ pub fn set_view(scene: &Scene, app: &App) {
 // The frame plan step: over the world drawn so far, before it's copied onto the screen
 pub fn draw(app: &mut App, encoder: &mut wgpu::CommandEncoder, _view: &wgpu::TextureView) {
     let Some(mut params) = *VIEW.lock().unwrap() else { return };
-    let renderer = &app.renderer;
-    let sun = Vector3::from(renderer.light.uniform.position).normalize();
+    let gpu = &app.gpu;
+    let sun = Vector3::from(app.frame.light.uniform.position).normalize();
     params.sun = [sun.x, sun.y, sun.z, 0.0];
 
     // Everything drawn so far, water included
-    renderer.depth_render.snapshot_depth(encoder);
+    app.frame.depth.snapshot_depth(encoder);
 
-    let world = &renderer.blur.scene_color.texture;
+    let world = &app.frame.blur.scene_color.texture;
     let format = world.format();
     let size = world.size();
     let mut state = PIPELINE.lock().unwrap();
     if state.as_ref().is_none_or(|state| state.format != format) {
-        *state = Some(build(&renderer.device, format));
+        *state = Some(build(&gpu.device, format));
     }
     let Some(state) = state.as_mut() else { return };
     if state.hazed.as_ref().is_none_or(|hazed| hazed.size() != size) {
-        state.hazed = Some(renderer.device.create_texture(&wgpu::TextureDescriptor {
+        state.hazed = Some(gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(STEP),
             size,
             mip_level_count: 1,
@@ -128,23 +128,23 @@ pub fn draw(app: &mut App, encoder: &mut wgpu::CommandEncoder, _view: &wgpu::Tex
     }
     let Some(hazed) = state.hazed.as_ref() else { return };
 
-    let buffer = renderer.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+    let buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some(STEP),
         contents: bytemuck::bytes_of(&params),
         usage: wgpu::BufferUsages::UNIFORM,
     });
-    let bind_group = renderer.device.create_bind_group(&wgpu::BindGroupDescriptor {
+    let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some(STEP),
         layout: &state.layout,
         entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() },
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: wgpu::BindingResource::TextureView(&renderer.depth_render.foam_depth_copy.view),
+                resource: wgpu::BindingResource::TextureView(&app.frame.depth.foam_depth_copy.view),
             },
             wgpu::BindGroupEntry {
                 binding: 2,
-                resource: wgpu::BindingResource::TextureView(&renderer.blur.scene_color.view),
+                resource: wgpu::BindingResource::TextureView(&app.frame.blur.scene_color.view),
             },
         ],
     });

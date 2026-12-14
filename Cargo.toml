@@ -54,9 +54,20 @@ opt-level = 3
 [profile.dev]
 opt-level = 1
 
+# The build players get (see package.ps1): slower to build, faster to run.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[features]
+# No console window (see main.rs).
+dist = []
+
 # crates.io's pankarta-software 0.1.0 asks SDL for a Vulkan window, which on
 # macOS fails without MoltenVK ("Failed to load Vulkan Portability library").
 # The engine's main branch uses a Metal view on macOS instead - use it until a
 # release with that fix is published, then drop this.
 [patch.crates-io]
-pankarta-software = { git = "https://github.com/Khalzz/Pankarta-Software.git", branch = "main" }
+pankarta-software = { path = "../Pankarta-Software" }

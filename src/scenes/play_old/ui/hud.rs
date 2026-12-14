@@ -11,10 +11,10 @@
 
 use glyphon::cosmic_text::Align;
 use glyphon::Weight;
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::prelude::Scene;
-use pankarta_software::ui::color::UiColor;
-use pankarta_software::ui::components::label::Font;
+use pankarta_software::common::color::Color;
+use pankarta_software::common::fonts::Font;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{Orientation, PositionValue, SizeValue};
 
@@ -70,8 +70,8 @@ fn hud_label(_app: &mut App, text: &str, width: f32, height: f32) -> UiNode {
         .set_size(SizeValue::Pixels(width), SizeValue::Pixels(height))
         .set_font(HUD_FONT)
         .set_font_size(10.0)
-        .set_text_color(UiColor::Rgb(0, 255, 0))
-        .set_border_color(UiColor::Rgb(0, 255, 0))
+        .set_text_color(Color::Rgb(0, 255, 0))
+        .set_border_color(Color::Rgb(0, 255, 0))
         .set_align(Align::Center)
 }
 
@@ -117,8 +117,8 @@ fn build_hud_readout(_app: &mut App, text: &str, font_size: f32, width: f32) -> 
         .set_size(SizeValue::Pixels(width), SizeValue::Pixels(HUD_READOUT_SIZE.1))
         .set_font(HUD_FONT)
         .set_font_size(font_size)
-        .set_text_color(UiColor::Rgb(0, 255, 77))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_text_color(Color::Rgb(0, 255, 77))
+        .set_background_color(Color::TRANSPARENT)
         .set_align(Align::Center)
         .active(false)
 }
@@ -157,8 +157,8 @@ fn build_heat_label(_app: &mut App) -> UiNode {
         .set_size(SizeValue::Pixels(HEAT_LABEL_SIZE.0), SizeValue::Pixels(HEAT_LABEL_SIZE.1))
         .set_font(HUD_FONT)
         .set_font_size(10.0)
-        .set_text_color(UiColor::Rgb(255, 255, 255))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_text_color(Color::Rgb(255, 255, 255))
+        .set_background_color(Color::TRANSPARENT)
         .set_align(Align::Center)
         .active(false)
 }
@@ -169,8 +169,8 @@ fn build_hud_small_label(_app: &mut App) -> UiNode {
         .set_size(SizeValue::Pixels(HUD_SMALL_LABEL_SIZE.0), SizeValue::Pixels(HUD_SMALL_LABEL_SIZE.1))
         .set_font(HUD_FONT)
         .set_font_size(10.0)
-        .set_text_color(UiColor::Rgb(0, 255, 77))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_text_color(Color::Rgb(0, 255, 77))
+        .set_background_color(Color::TRANSPARENT)
         .set_align(Align::Center)
         .active(false)
 }
@@ -183,7 +183,7 @@ fn build_game_ui(app: &mut App) -> UiNode {
         .set_position(PositionValue::Start(10.0), PositionValue::Start(10.0))
         .set_padding(20.0)
         .set_gap(5.0)
-        .set_background_color(UiColor::Rgba(0, 0, 0, 128))
+        .set_background_color(Color::Rgba(0, 0, 0, 128))
         .set_child("timer", hud_label(app, "00:00:00:00", 250.0, 35.0))
         .set_child("framerate", hud_label(app, "100fps", 250.0, 35.0))
         .set_child("g", hud_label(app, "1g", 250.0, 35.0))
@@ -217,8 +217,8 @@ fn store_label(_app: &mut App, text: &str, font_size: f32) -> UiNode {
         .set_size(SizeValue::Pixels(STORE_ROW_WIDTH), SizeValue::Pixels(STORE_ROW_HEIGHT))
         .set_font(HUD_FONT)
         .set_font_size(font_size)
-        .set_text_color(UiColor::Rgb(0, 255, 77))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_text_color(Color::Rgb(0, 255, 77))
+        .set_background_color(Color::TRANSPARENT)
         .set_align(Align::Left)
 }
 
@@ -228,7 +228,7 @@ fn store_box(app: &mut App, title: &str, rows: &[(&str, &str)]) -> UiNode {
         .set_size(SizeValue::Fit, SizeValue::Fit)
         .set_padding(8.0)
         .set_gap(2.0)
-        .set_background_color(UiColor::Rgba(0, 0, 0, 140))
+        .set_background_color(Color::Rgba(0, 0, 0, 140))
         .set_child("title", store_label(app, title, 11.0));
     for (id, text) in rows {
         box_node = box_node.set_child(*id, store_label(app, text, 13.0));
@@ -249,7 +249,7 @@ fn build_hud_stores(app: &mut App) -> UiNode {
         .set_size(SizeValue::Fit, SizeValue::Fit)
         .set_position(PositionValue::End(-16.0), PositionValue::End(-16.0))
         .set_gap(8.0)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child("weapons", weapons)
         .active(false)
 }
@@ -263,7 +263,7 @@ pub fn update_weapon_list(ui: &mut impl GameUi, _app: &mut App, entries: &[(Stri
         match entries.get(row) {
             Some((text, selected)) => {
                 node.set_active(true);
-                let color = if *selected { UiColor::Rgb(0, 255, 77) } else { UiColor::Rgb(0, 140, 50) };
+                let color = if *selected { Color::Rgb(0, 255, 77) } else { Color::Rgb(0, 140, 50) };
                 node.update_style(|style| style.set_text_color(color));
                 if let Some(label) = node.as_label_mut() {
                     let text = if *selected { format!("> {text}") } else { text.clone() };
@@ -282,7 +282,7 @@ fn build_velocity_marker(_app: &mut App) -> UiNode {
     label("o")
         .set_size(SizeValue::Pixels(20.0), SizeValue::Pixels(20.0))
         .set_font_size(14.0)
-        .set_text_color(UiColor::Rgb(0, 255, 77))
+        .set_text_color(Color::Rgb(0, 255, 77))
         .set_align(Align::Center)
         .active(false)
 }

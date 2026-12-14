@@ -5,13 +5,14 @@
 //! its `DebugUi` over everything itself (see each scene's
 //! `SceneBehaviour::debug_ui`).
 
+use crate::prefabs::aircraft::avionics::hud_cover;
 use std::sync::Mutex;
 
-use pankarta_software::app::App;
-use pankarta_software::rendering::frame::FramePlan;
-use pankarta_software::rendering::render_pipeline::render_pass::UiPass;
-use pankarta_software::rendering::render_sets::RenderSets;
-use pankarta_software::rendering::shader_library::Overlay;
+use pankarta_software::core::app::App;
+use pankarta_software::core::frame::FramePlan;
+use pankarta_software::ui::UiPass;
+use pankarta_software::visuals::render_sets::RenderSets;
+use pankarta_software::core::shader_library::Overlay;
 
 use crate::prefabs::world::aerial_perspective;
 
@@ -22,9 +23,9 @@ pub fn standard() -> FramePlan {
         .insert_after_scene("opaque", |steps| steps.copy_depth().scene("water"))
 }
 
-/// The sandbox: the world, its aerial perspective, then everything drawn over it (the gizmos
-/// among them) after the blit - the world is drawn into its own image and copied onto the
-/// screen there, so anything drawn before it is drawn over.
+/// The sandbox: the world, its aerial perspective, the cockpit HUD and the helmet display into their own image, then
+/// g_vision copying the world and that HUD onto the screen with the G effects (greying,
+/// blacking, redding out) over both; everything after it (the gizmos, the menus) stays sharp.
 pub fn sandbox() -> FramePlan {
     FramePlan::new()
         .scene("opaque")
@@ -35,9 +36,18 @@ pub fn sandbox() -> FramePlan {
         .custom(aerial_perspective::STEP, aerial_perspective::draw)
         .scene("transparent")
         .particles()
-        .fullscreen(pankarta_software::rendering::shader_library::BLIT)
-        .lines(crate::prefabs::aircraft::avionics::hud::HUD_LINES)
-        .text(crate::prefabs::aircraft::avionics::hud::HUD_TEXT)
+        .target("hud", true)
+            .lines(crate::prefabs::aircraft::avionics::hud::HUD_LINES)
+            .text(crate::prefabs::aircraft::avionics::hud::HUD_TEXT)
+            // What's between the eye and the glass hides it
+            .custom(hud_cover::STEP, hud_cover::draw)
+            .lines(crate::prefabs::aircraft::avionics::hmd::HMD_LINES)
+            .text(crate::prefabs::aircraft::avionics::hmd::HMD_TEXT)
+        .end_target()
+        .fullscreen(crate::screen_effects::G_VISION)
+        // F8's heat view sits on the graded picture, so the grey doesn't take its colors
+        .lines(crate::scenes::play::heat_view::HEAT_LINES)
+        .text(crate::scenes::play::heat_view::HEAT_TEXT)
         .nodes_3d()
         .nodes_2d()
         .ui(UiPass::All)
@@ -89,7 +99,7 @@ pub fn tactical_chart() -> FramePlan {
         .scene("water")
         .scene("transparent")
         .particles()
-        .fullscreen(pankarta_software::rendering::shader_library::BLIT)
+        .fullscreen(pankarta_software::core::shader_library::BLIT)
         .lines("tactical_lines")
         .ui(UiPass::All)
 }
@@ -172,18 +182,19 @@ fn render_tactical_map_pass(app: &mut App, encoder: &mut wgpu::CommandEncoder, v
     // Until then the map is just its dark background.
     let _ = (render_pass, camera_position, screen);
     /*
-    let renderer = &mut app.renderer;
+    let gpu = &app.gpu;
+    let renderer = &mut app.world3d;
     let Some(lines) = renderer.render_sets.get_lines_mut("tactical_lines") else { return };
     // With its material (see the engine's ShaderLibrary::prepare_overlay).
     let key = RenderSets::lines_key("tactical_lines", lines);
-    let Some(material) = renderer.overlay_materials.get(&key).and_then(|key| renderer.shaders.overlay(key, Overlay::Lines)) else { return };
+    let Some(material) = app.frame.overlay_materials.get(&key).and_then(|key| app.shaders.overlay(key, Overlay::Lines)) else { return };
     lines.draw(
-        &renderer.device,
-        &renderer.queue,
+        &gpu.device,
+        &gpu.queue,
         &mut render_pass,
         material,
-        &renderer.camera_resources.bind_group,
-        &renderer.light.rendering_data.bind_group,
+        &app.frame.camera.bind_group,
+        &app.frame.light.rendering_data.bind_group,
         [camera_position.x, camera_position.y, camera_position.z],
         screen,
     );

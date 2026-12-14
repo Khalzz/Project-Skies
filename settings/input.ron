@@ -54,14 +54,24 @@
         (action: "toggle_le_flaps_lock", bindings: [Key(";")]),
         (action: "air_brake_extend", bindings: []),
         (action: "air_brake_retract", bindings: []),
-        // Weapons: the next one in the HUD's weapon list (round to OFF), and
+        // The master mode: A-A (air-to-air) and A-G (air-to-ground) - the same
+        // key again is back to NAV.
+        (action: "master_mode_aa", bindings: [Key("1")]),
+        (action: "master_mode_ag", bindings: [Key("2")]),
+        // In A-A: flips the HUD between the radar page and the dogfight one (the F-16's DGFT switch).
+        (action: "dogfight_switch", bindings: [Key("3")]),
+        // Weapons: in A-A the next air-to-air weapon (round to the first), and
         // the trigger.
         (action: "next_weapon", bindings: [Key("Tab"), ControllerButton("B")]),
         (action: "fire_weapon", bindings: [Key("Return"), ControllerButton("A")]),
+        // The gun's trigger: it fires while held, in any master mode.
+        (action: "fire_gun", bindings: [MouseButton("left"), Key("Right Ctrl")]),
         // Locks the seeker on what's in the diamond - again lets it go. Held
         // past half a second: the vertical lock, while it's held (locks the
         // first enemy through the line over the nose).
         (action: "toggle_lock", bindings: [Key("r"), ControllerButton("X")]),
+        // Lets go of every fuel tank hung on the jet (jettison).
+        (action: "jettison_tanks", bindings: [Key("x")]),
         // Countermeasures: one release, a quick burst, and what they release
         // (flares, chaff, both).
         (action: "countermeasure_single", bindings: [Key("f")]),
@@ -73,6 +83,9 @@
         (action: "camera_next_aircraft", bindings: [Key("F2")]),
         (action: "camera_next_ground_unit", bindings: [Key("F3")]),
         (action: "camera_next_missile", bindings: [Key("F4")]),
+        // The play scene's free camera, on and off (F4): flown with the debug
+        // camera keys below, the jet's controls held while it's on.
+        (action: "toggle_free_camera", bindings: [Key("F4")]),
         // F5-F8: debugging and editing the map.
         // F10: the tactical map.
         // F5 / F9: the debug view - colliders, and while spectating (F2-F4)

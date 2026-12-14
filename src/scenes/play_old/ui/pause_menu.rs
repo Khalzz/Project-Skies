@@ -2,9 +2,9 @@
 //! backdrop and the buttons over it - plus "Settings", main_menu's settings
 //! panel (its own element: its code reaches it as "Settings/...").
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::prelude::Scene;
-use pankarta_software::ui::color::UiColor;
+use pankarta_software::common::color::Color;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{Orientation, PositionValue, SizeValue};
 
@@ -67,7 +67,7 @@ pub(super) fn spawn(scene: &mut Scene, app: &mut App) {
         // it would be as narrow as the title, clipping "Back to Main Menu".
         .set_size(SizeValue::Pixels(320.0), SizeValue::Fit)
         .set_position(PositionValue::Start(40.0), PositionValue::Center(0.0))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child("title", label("Paused").set_font_size(50.0))
         .set_child(
             "Resume",

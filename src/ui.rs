@@ -4,10 +4,11 @@ use glyphon::Weight;
 
 use pankarta_software::prelude::App;
 use crate::ext::ui_layers::{click, ClickUi};
-use pankarta_software::ui::components::label::Font;
-use pankarta_software::ui::color::{Fill, GradientDirection, GradientStop, UiColor};
+use pankarta_software::common::fonts::Font;
+use pankarta_software::common::color::Color;
+use pankarta_software::ui::fill::{Fill, GradientDirection, GradientStop};
 use pankarta_software::ui::ui_node::UiNode;
-use pankarta_software::ui::ui_transform::{Anchor, BorderEdges, ChildAnchor, SizeValue};
+use pankarta_software::ui::ui_transform::{Anchor, BorderEdges, SizeValue};
 use pankarta_software::ui::ui_transform::Orientation::Horizontal;
 use pankarta_software::ui::ui_transform::PositionValue;
 
@@ -22,18 +23,18 @@ use pankarta_software::ui::ui_transform::PositionValue;
 /// not ticking - see `UiNode::node_content_preparation`'s `is_active` guard).
 pub fn main_fade_gradient() -> Fill {
     Fill::gradient(GradientDirection::ToRight, [
-        GradientStop::new(0.0, UiColor::Rgba(0, 0, 0, 250)),
-        GradientStop::new(0.3, UiColor::Rgba(0, 0, 0, 200)),
-        GradientStop::new(1.0, UiColor::TRANSPARENT),
+        GradientStop::new(0.0, Color::Rgba(0, 0, 0, 250)),
+        GradientStop::new(0.3, Color::Rgba(0, 0, 0, 200)),
+        GradientStop::new(1.0, Color::TRANSPARENT),
     ])
 }
 
 // On/off switch palette - the same "keycap" language as the settings chips
 // (see `main_menu::ui::keycap_style`): faint at rest, lit near-white when on.
-const SWITCH_TRACK_OFF: UiColor = UiColor::Rgba(255, 255, 255, 28);
-const SWITCH_TRACK_ON: UiColor = UiColor::Rgba(255, 255, 255, 225);
-const SWITCH_KNOB_OFF: UiColor = UiColor::Rgb(220, 220, 220);
-const SWITCH_KNOB_ON: UiColor = UiColor::Rgb(20, 20, 20);
+const SWITCH_TRACK_OFF: Color = Color::Rgba(255, 255, 255, 28);
+const SWITCH_TRACK_ON: Color = Color::Rgba(255, 255, 255, 225);
+const SWITCH_KNOB_OFF: Color = Color::Rgb(220, 220, 220);
+const SWITCH_KNOB_ON: Color = Color::Rgb(20, 20, 20);
 
 /// An on/off switch: a pill-shaped track with a round knob sitting at its
 /// left end (off) or right end (on). Purely visual - whatever owns it flips
@@ -44,7 +45,7 @@ pub fn toggle_switch(on: bool) -> UiNode {
         .set_padding(3.0)
         .set_corner_radius(12.0)
         .set_border_width(1.0)
-        .set_border_color(UiColor::Rgba(255, 255, 255, 45))
+        .set_border_color(Color::Rgba(255, 255, 255, 45))
         .set_transition(120.0)
         .set_child("Knob",
             UiNode::container()
@@ -64,10 +65,10 @@ pub fn set_toggle_switch(switch: &mut UiNode, on: bool) {
     } else {
         (SWITCH_TRACK_OFF, SWITCH_KNOB_OFF, Anchor::Start)
     };
-    switch.transform.child_anchor = ChildAnchor { horizontal: knob_side, vertical: Anchor::Center };
+    switch.anchor_children(knob_side, Anchor::Center);
     switch.update_style(|s| s.set_background_color(track));
-    if let Some(knob) = switch.get_children_mut().and_then(|children| children.iter_mut().find(|(id, _)| id == "Knob")) {
-        knob.1.update_style(|s| s.set_background_color(knob_color));
+    if let Some(knob) = switch.as_container_mut().and_then(|container| container.child_mut("Knob")) {
+        knob.update_style(|s| s.set_background_color(knob_color));
     }
 }
 
@@ -89,7 +90,7 @@ pub fn slider(fraction: f32) -> UiNode {
         .set_orientation(Horizontal)
         .set_size(SizeValue::Pixels(SLIDER_WIDTH), SizeValue::Pixels(SLIDER_KNOB))
         .set_child_anchor(Anchor::Start, Anchor::Center)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child("Fill", UiNode::container()
             .set_size(SizeValue::Pixels(fill), SizeValue::Pixels(SLIDER_BAR_HEIGHT))
             .set_background_color(SWITCH_TRACK_ON))
@@ -113,11 +114,11 @@ fn slider_widths(fraction: f32) -> (f32, f32) {
 /// by `slider`. The caller still has to mark the UI changed.
 pub fn set_slider(slider: &mut UiNode, fraction: f32) {
     let (fill, rest) = slider_widths(fraction);
-    if let Some(children) = slider.get_children_mut() {
-        for (id, child) in children.iter_mut() {
-            match id.as_str() {
-                "Fill" => child.transform.width = fill,
-                "Rest" => child.transform.width = rest,
+    if let Some(container) = slider.as_container_mut() {
+        for (id, child) in container.children_mut() {
+            match id {
+                "Fill" => child.set_width(fill),
+                "Rest" => child.set_width(rest),
                 _ => {}
             }
         }
@@ -128,7 +129,7 @@ pub fn set_slider(slider: &mut UiNode, fraction: f32) {
 /// center follows the cursor, clamped to the ends.
 pub fn slider_fraction_at(slider: &UiNode, mouse_x: f32) -> f32 {
     let travel = SLIDER_WIDTH - SLIDER_KNOB;
-    ((mouse_x - slider.transform.rect.left - SLIDER_KNOB / 2.0) / travel).clamp(0.0, 1.0)
+    ((mouse_x - slider.rect().left - SLIDER_KNOB / 2.0) / travel).clamp(0.0, 1.0)
 }
 
 pub fn card() -> UiNode {
@@ -136,8 +137,8 @@ pub fn card() -> UiNode {
     .set_corner_radius(10.0)
     .set_padding(10.0)
     .set_gap(5.0)
-    .set_background_color(UiColor::Rgba(0, 0, 0, 230))
-    .set_text_color(UiColor::Rgb(200, 200, 200))
+    .set_background_color(Color::Rgba(0, 0, 0, 230))
+    .set_text_color(Color::Rgb(200, 200, 200))
 }
 
 /// Inter Regular (bundled, see `Ui::new`) - sturdier and easier to read at
@@ -152,11 +153,11 @@ pub fn label(label: &str) -> UiNode {
 /// clicked layer's node and the rest of the scene - see ext::ui_layers).
 pub fn button(text: &str, on_click: impl FnMut(&mut ClickUi, &mut App) + 'static) -> UiNode {
   label(text)
-    .set_text_color(UiColor::Rgb(200, 200, 200))
+    .set_text_color(Color::Rgb(200, 200, 200))
     // .set_corner_radius(10.0)
     .set_padding((10.0, 2.0))
     .set_font_size(20.0)
-    .on_hover(|s| s.set_background_color(UiColor::Rgba(0, 0, 0, 128)).set_text_color(UiColor::WHITE))
+    .on_hover(|s| s.set_background_color(Color::Rgba(0, 0, 0, 128)).set_text_color(Color::WHITE))
     .set_transition(50.0)
     .on_click(click(on_click))
     .set_border_width(1.0)
@@ -180,8 +181,8 @@ pub fn with_left_accent(node: UiNode) -> UiNode {
     node
         .set_border_edges(BorderEdges::LEFT)
         .set_border_width(3.0)
-        .set_border_color(UiColor::TRANSPARENT)
-        .on_hover(|s| s.set_border_color(UiColor::WHITE))
+        .set_border_color(Color::TRANSPARENT)
+        .on_hover(|s| s.set_border_color(Color::WHITE))
 }
 
 pub fn modal() -> UiNode {
@@ -190,9 +191,9 @@ pub fn modal() -> UiNode {
     .set_child("title", label("Este es un ejemplo de un modal").set_align(Left))
     .set_child("options", card()
       .set_padding(0.0)
-      .set_background_color(UiColor::TRANSPARENT)
+      .set_background_color(Color::TRANSPARENT)
       .set_orientation(Horizontal)
-      .set_child("Cancel", button("Cancel", |_, _| {}).set_align(Center).set_border_color(UiColor::WHITE))
-      .set_child("Accept", button("Accept", |_, _| {}).set_align(Center).set_border_color(UiColor::WHITE))
+      .set_child("Cancel", button("Cancel", |_, _| {}).set_align(Center).set_border_color(Color::WHITE))
+      .set_child("Accept", button("Accept", |_, _| {}).set_align(Center).set_border_color(Color::WHITE))
     )
 }

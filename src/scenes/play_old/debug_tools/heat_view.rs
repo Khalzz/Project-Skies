@@ -44,12 +44,7 @@ fn heat_blob(
     let mut dy = -r;
     while dy <= r {
         let half = (r * r - dy * dy).max(0.0).sqrt();
-        lines.push(LineInstance {
-            start: [cx - half, cy + dy, 0.0],
-            end: [cx + half, cy + dy, 0.0],
-            color,
-            width: 2.0,
-        });
+        lines.push(LineInstance::segment([cx - half, cy + dy, 0.0], [cx + half, cy + dy, 0.0], color, 2.0));
         dy += 2.0;
     }
 }
@@ -65,7 +60,7 @@ impl PlayOld {
     pub(in crate::scenes::play_old) fn update_heat_view(&mut self, scene: &mut Scene, app: &mut App) {
         // Past this many meters from the camera - not the jet it's sitting in.
         const MIN_DISTANCE: f32 = 30.0;
-        app.renderer
+        app.visuals
             .render_sets
             .lines("heat_screen_lines")
             .dynamic
@@ -88,9 +83,7 @@ impl PlayOld {
         let eye = active.position();
         let (width, height) = (app.window.size.width, app.window.size.height);
         let on_screen = |point: Vector3<f32>| {
-            app.renderer
-                .camera_resources
-                .world_to_screen(active, Point3::from(point), width, height)
+            active.world_to_screen(Point3::from(point), width, height)
                 .map(|point| (point.x as f32, point.y as f32))
         };
         // (where on screen, how bright it looks, its label)
@@ -128,14 +121,14 @@ impl PlayOld {
             let radius = 4.0 + 30.0 * glow;
             let color = heat_color(glow);
             heat_blob(
-                &mut app.renderer.render_sets.lines("heat_screen_lines").dynamic,
+                &mut app.visuals.render_sets.lines("heat_screen_lines").dynamic,
                 (x, y),
                 radius * 2.0,
                 [color[0], color[1], color[2], 0.25 * glow + 0.05],
                 to_pixels,
             );
             heat_blob(
-                &mut app.renderer.render_sets.lines("heat_screen_lines").dynamic,
+                &mut app.visuals.render_sets.lines("heat_screen_lines").dynamic,
                 (x, y),
                 radius,
                 [color[0], color[1], color[2], 0.95],

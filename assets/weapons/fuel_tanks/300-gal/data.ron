@@ -1,0 +1,11 @@
+// The F-16's 300 gallon centerline tank - only a stand-in shape for now (a model replaces it later).
+// Its weight is the tank full: ~135 kg empty plus ~920 kg of fuel. The fuel isn't fed to the engine yet.
+(
+  shape: (length: 4.6, diameter: 0.64),
+  mass: 1055.0,
+  carried: (
+    tags: ["300-gal", "fuel-tank"],
+    drag_area: 0.1,
+    hang: 0.45,
+  ),
+)

@@ -91,11 +91,11 @@ use crate::screen_effects::{ScreenEffects, G_VISION};
 use crate::ui::HUD_FONT;
 use nalgebra::{vector, Point3, UnitQuaternion, Vector3};
 use pankarta_software::prelude::*;
-use pankarta_software::rendering::sdf_text::TextFrame;
-use pankarta_software::rendering::thick_lines::{convex_mask, LineInstance};
+use pankarta_software::visuals::sdf_text::TextFrame;
+use pankarta_software::visuals::thick_lines::{convex_mask, LineInstance};
 use pankarta_software::scene_manager::node::properties::degrees_from_rotation;
 use pankarta_software::scene_manager::node::properties::{Parent, Space, SpawnedLive};
-use pankarta_software::tooling::debug_console;
+use pankarta_software::core::tooling::debug_console;
 use pankarta_software::ui::ui_node::{UiNode, UiNodeContent};
 use std::sync::Arc;
 
@@ -162,12 +162,12 @@ impl PlayOld {
     /// loading screen shows (see crate::scenes::loading).
     pub fn new(scene: &mut Scene, app: &mut App) -> Self {
         // Play uses the procedural clear-day sea sky.
-        app.renderer
-            .set_environment(Environment::ProceduralSky { sun: true });
+        app.environment
+            .set_sky(Sky::Procedural { sun: true });
         // What a frame draws while flying, and the line and text sets it
         // draws - see crate::frame_plans.
         crate::frame_plans::register_flight_sets(app);
-        app.renderer.frame_plan = crate::frame_plans::flight();
+        app.frame.plan = crate::frame_plans::flight();
         let ground_trimesh =
             crate::ext::mesh_data::load_trimesh_geometry("models/ground/ground.glb")
                 .unwrap_or_else(|error| {
@@ -358,10 +358,10 @@ impl PlayOld {
             ),
         ]
         .concat();
-        app.renderer
+        app.visuals
             .render_sets
             .lines("tactical_lines")
-            .set_static(&app.renderer.device, &contours);
+            .set_static(&app.gpu.device, &contours);
         // The same land, solid for missiles - the aircraft's is on the
         // physics thread (the colliders below).
         world_collision.add_mesh(
@@ -376,7 +376,7 @@ impl PlayOld {
             runway_position,
             runway_scale,
         );
-        app.renderer
+        app.visuals
             .render_sets
             .lines("tactical_lines")
             .dynamic
@@ -579,7 +579,7 @@ impl PlayOld {
         self.sync_hud_boot(scene, app, was_hiding_hud);
         // What the camera's on, while spectating - for the editor, or the
         // debug view (F5/F9) in game.
-        let debug_view = app.renderer.debug.physics.any();
+        let debug_view = app.physics.debug.any();
         let telemetry = if self.editor.editor_active || debug_view {
             self.telemetry(scene, app.time.delta_time)
         } else {
@@ -895,7 +895,7 @@ impl SceneBehaviour for PlayOld {
         self.ocean.update(scene, "world", app.time.delta_time, &app.origin);
         // The G-effects and the HUD's brightness, into the flight plan's
         // Fullscreen step - this frame's effects used up (see update_g_vision).
-        app.renderer.shaders.set_instance(
+        app.shaders.set_instance(
             G_VISION,
             G_VISION,
             &std::mem::take(&mut self.pilot_view.screen_effects).params(self.hud.hud_opacity),
@@ -912,7 +912,7 @@ impl SceneBehaviour for PlayOld {
         };
         if wanted != self.tactical.shown_plan {
             self.tactical.shown_plan = wanted;
-            app.renderer.frame_plan = match wanted {
+            app.frame.plan = match wanted {
                 ShownPlan::Flight => crate::frame_plans::flight(),
                 ShownPlan::Map => crate::frame_plans::tactical_map(),
                 ShownPlan::Chart => crate::frame_plans::tactical_chart(),

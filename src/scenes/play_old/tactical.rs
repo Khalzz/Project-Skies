@@ -116,7 +116,7 @@ impl PlayOld {
                 .record(&live, app.time.delta_time);
         }
         if !self.tactical.tactical_map.open {
-            app.renderer
+            app.visuals
                 .render_sets
                 .lines("tactical_lines")
                 .dynamic
@@ -152,9 +152,7 @@ impl PlayOld {
                                 / height.max(1.0);
                         point.1 = (point.1 - drag.delta.y * meters_per_pixel).clamp(0.0, 20_000.0);
                     } else if let Some((origin, direction)) =
-                        app.renderer.camera_resources.screen_ray(
-                            active,
-                            drag.pointer.x - left,
+                        active.screen_ray(drag.pointer.x - left,
                             drag.pointer.y - top,
                             width as u32,
                             height as u32,
@@ -252,7 +250,7 @@ impl PlayOld {
         } else {
             selected.as_deref()
         };
-        app.renderer.render_sets.lines("tactical_lines").dynamic =
+        app.visuals.render_sets.lines("tactical_lines").dynamic =
             self.tactical.tactical_map.lines(
                 self.flight_manager.map(),
                 &live,
@@ -264,7 +262,7 @@ impl PlayOld {
             );
         if let Some(path) = &picked_path {
             tactical_map::flight_plan(
-                &mut app.renderer.render_sets.lines("tactical_lines").dynamic,
+                &mut app.visuals.render_sets.lines("tactical_lines").dynamic,
                 &path.points,
                 path.looped,
                 None,
@@ -281,7 +279,7 @@ impl PlayOld {
                 None => [1.0, 1.0, 1.0],
             };
             tactical_map::missile_marker(
-                &mut app.renderer.render_sets.lines("tactical_lines").dynamic,
+                &mut app.visuals.render_sets.lines("tactical_lines").dynamic,
                 missile.position,
                 missile.velocity,
                 rgb,
@@ -305,9 +303,7 @@ impl PlayOld {
         let [left, top, width, height] = tactical_viewport(app);
         let active = scene.cameras.active();
         let on_screen = |position: Vector3<f32>| {
-            app.renderer
-                .camera_resources
-                .world_to_screen(active, Point3::from(position), width as u32, height as u32)
+            active.world_to_screen(Point3::from(position), width as u32, height as u32)
                 .map(|point| egui::pos2(left + point.x as f32, top + point.y as f32))
         };
 

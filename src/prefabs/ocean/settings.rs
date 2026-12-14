@@ -89,6 +89,15 @@ pub struct OceanSettings {
     /// light blues in broad patches pinned to the sea (tens to hundreds of
     /// meters), as if its depth changed - the color the swell used to give.
     pub depth_tint: f32,
+    /// Draw `depth_tint`'s patches at all - off, the water's one color
+    /// (and none of their noise worked out per pixel).
+    pub color_patches: bool,
+    /// The ripples' strength drifting across the sea in broad gusts - off,
+    /// the same strength everywhere (and none of its noise per pixel).
+    pub gusts: bool,
+    /// Foam where the sea meets the shore and anything in it - off, none,
+    /// and the scene's depth isn't read per pixel.
+    pub shore_foam: bool,
     /// Same settings + same seed = the exact same ocean.
     pub seed: u64,
 }
@@ -124,6 +133,9 @@ impl Default for OceanSettings {
             far_start: 2_000.0,
             far_end: 5_000.0,
             depth_tint: 0.62,
+            color_patches: true,
+            gusts: true,
+            shore_foam: true,
             seed: 0x5EA5_1DE5,
         }
     }

@@ -506,7 +506,7 @@ impl PlayOld {
     pub(super) fn update_editor_gizmos(&self, scene: &Scene, app: &mut App) {
         let spectating = self.editor.flight_editor.telemetry.is_some();
         if !self.editor.editor_active && !spectating {
-            app.renderer
+            app.visuals
                 .render_sets
                 .lines("editor_lines")
                 .dynamic
@@ -556,24 +556,14 @@ impl PlayOld {
                     ]
                     .as_slice(),
                 )) {
-                    lines.push(LineInstance {
-                        start: pair[0].into(),
-                        end: pair[1].into(),
-                        color: [1.0, 0.6, 0.2, 0.9],
-                        width: 2.0,
-                    });
+                    lines.push(LineInstance::segment(pair[0].into(), pair[1].into(), [1.0, 0.6, 0.2, 0.9], 2.0));
                 }
                 if let Some(target) = missile
                     .target
                     .as_deref()
                     .and_then(|target| scene.world_transform(target))
                 {
-                    lines.push(LineInstance {
-                        start: missile.position.into(),
-                        end: target.position.into(),
-                        color: [1.0, 0.3, 0.3, 0.6],
-                        width: 1.5,
-                    });
+                    lines.push(LineInstance::segment(missile.position.into(), target.position.into(), [1.0, 0.3, 0.3, 0.6], 1.5));
                 }
             } else if let Some(mut live) = self.flight_manager.live(scene, self.camera.focus()) {
                 let route = scene
@@ -634,6 +624,6 @@ impl PlayOld {
                 }
             }
         }
-        app.renderer.render_sets.lines("editor_lines").dynamic = lines;
+        app.visuals.render_sets.lines("editor_lines").dynamic = lines;
     }
 }

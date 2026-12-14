@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use nalgebra::Vector3;
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::scene_manager::node::Node;
 use pankarta_software::scene_manager::scene::Scene;
 
 use super::flight::TargetTrack;
-use crate::scenes::play_old::world_collision::WorldCollision;
+use super::ground::WorldCollision;
 
 /// The node the airspace is on.
 pub const AIRSPACE: &str = "airspace";

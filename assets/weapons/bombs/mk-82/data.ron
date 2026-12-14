@@ -1,0 +1,18 @@
+// The Mk-82: a 500 lb (227 kg) low drag general purpose bomb, unguided. Only a stand-in shape for now.
+(
+  shape: (length: 2.22, diameter: 0.273),
+  mass: 227.0,
+  // m²: drag coefficient x area as it falls (about 0.3 on its cross-section) - what the CCIP computes with
+  fall_drag: 0.018,
+  carried: (
+    tags: ["mk-80", "mk-82"],
+    drag_area: 0.035, // m², while carried: itself and its pylon
+    hang: 0.28,       // m from the pylon down to its center line
+  ),
+  warhead: (
+    mass: 87.0,          // kg of explosive
+    lethal_radius: 35.0, // m - damage falls to nothing here
+    damage: 400.0,       // HP removed where the blast touches
+    impulse: 60000.0,    // N·s where it touches a jet
+  ),
+)

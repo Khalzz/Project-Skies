@@ -9,11 +9,13 @@
 //!   from, and the waves are worked out around exactly that point (in f64 -
 //!   see `waves`), so they don't swim against the mesh.
 //!
-//! The parts: `settings` (what the sea looks like), `waves` (the wave
+//! The parts: `settings` (what the sea looks like), `quality` (how much of
+//! it is drawn - the player's Water settings), `waves` (the wave
 //! field), `ripples` (the ripple map's numbers), `mesh` (the ring mesh) and `shader` (the material and the rest of its
 //! params).
 
 mod mesh;
+mod quality;
 mod ripples;
 mod settings;
 mod shader;
@@ -24,6 +26,7 @@ use nalgebra::Vector3;
 use pankarta_software::prelude::{App, Mesh, WorldOrigin};
 use pankarta_software::scene_manager::scene::Scene;
 
+pub use quality::WaterQuality;
 pub use settings::OceanSettings;
 
 use shader::Params;
@@ -90,6 +93,9 @@ impl Ocean {
     /// scene's local numbers jump every time the floating origin moves (each ~4 km), and waves
     /// phased by them would jump with them.
     pub fn update(&mut self, scene: &mut Scene, node: &str, delta_time: f32, origin: &WorldOrigin) {
+        // Video > Water, as the player has it now - it only changes what's
+        // drawn, never the waves themselves.
+        crate::game_settings::water().apply(self.waves.settings_mut());
         let camera = scene.cameras.active().position();
         // The rings are around the camera, so the water never runs out from
         // under it - and the waves are pinned to the world, not the mesh, so
@@ -110,7 +116,7 @@ impl Ocean {
         let (x, z) = (camera.x + self.flow.0 as f64, camera.z + self.flow.1 as f64);
         let settings = self.waves.settings();
         let mut params = self.waves.params(x, z);
-        shader::write_noise_anchor(&mut params, camera.x, camera.z);
+        shader::write_noise_anchor(&mut params, settings, camera.x, camera.z);
         shader::write_tuning(&mut params, settings);
         shader::write_detail(&mut params, settings, (camera.y - self.sea_level() as f64) as f32);
         shader::write_ripples(&mut params, &self.waves, x, z);

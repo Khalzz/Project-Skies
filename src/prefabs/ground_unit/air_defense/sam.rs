@@ -55,10 +55,10 @@ impl Sam {
 }
 
 fn model() -> Model {
-    let dark = Material::standard().color(UiColor::Rgb(30, 30, 30));
-    let glass = Material::standard().color(UiColor::Rgb(40, 60, 80));
+    let dark = Material::standard().color(Color::Rgb(30, 30, 30));
+    let glass = Material::standard().color(Color::Rgb(40, 60, 80));
     let mut model = Model::new()
-        .material(Material::standard().color(UiColor::Rgb(90, 105, 70))) // default for every part
+        .material(Material::standard().color(Color::Rgb(90, 105, 70))) // default for every part
         .part(
             "chassis",
             Mesh::cube()

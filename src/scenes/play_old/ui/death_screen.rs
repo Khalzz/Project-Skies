@@ -2,9 +2,9 @@
 //! "YOU DIED", Restart and Back to Main Menu. Not shown for now (see
 //! Play::check_crash).
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::prelude::Scene;
-use pankarta_software::ui::color::UiColor;
+use pankarta_software::common::color::Color;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{Orientation, PositionValue, SizeValue};
 
@@ -35,13 +35,13 @@ pub(super) fn spawn(scene: &mut Scene, app: &mut App) {
     let backdrop = UiNode::container()
         .set_size(SizeValue::Percent(100.0), SizeValue::Percent(100.0))
         .set_position(PositionValue::Start(0.0), PositionValue::Start(0.0))
-        .set_background_color(UiColor::Rgba(0, 0, 0, 255));
+        .set_background_color(Color::Rgba(0, 0, 0, 255));
 
     let panel = UiNode::container()
         .set_orientation(Orientation::Vertical)
         .set_size(SizeValue::Pixels(360.0), SizeValue::Fit)
         .set_position(PositionValue::Center(0.0), PositionValue::Center(0.0))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child("title", label("YOU DIED").set_font_size(50.0))
         .set_child("Restart", with_left_accent(button("Restart", |ui, app| {
             close_death_screen(ui, app);

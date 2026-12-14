@@ -1,5 +1,5 @@
 use nalgebra::{UnitQuaternion, Vector3};
-use pankarta_software::rendering::gizmos::{GizmoColor, GizmoDrawer, Pose};
+use pankarta_software::gizmos::{GizmoColor, GizmoDrawer, Pose};
 use pankarta_software::scene_manager::node::properties::Transform3D;
 use pankarta_software::{physics::PhysicsWorld, scene_manager::node::properties::Model};
 use rapier3d::prelude::RigidBody;
@@ -71,6 +71,18 @@ pub struct LandingGear {
 }
 
 impl LandingGear {
+    // Another jet's legs in place of the F-16's
+    pub fn with_legs(state: GearLever, legs: Vec<LegSpec>) -> LandingGear {
+        LandingGear { legs: legs.into_iter().map(GearLeg::new).collect(), ..LandingGear::new(state) }
+    }
+
+    // Up and stowed, at once
+    pub fn stow(&mut self) {
+        self.gear_lever = GearLever::Up;
+        self.gear_state = GearState::Up;
+        self.deployed = 0.0;
+    }
+
     pub fn new(state: GearLever) -> LandingGear {
         let legs = vec![
             GearLeg::new(
@@ -136,6 +148,14 @@ impl LandingGear {
     pub fn command(&mut self, commands: &Commands) {
         self.brakes = commands.brakes;
         self.nose_steering = commands.nose_steering;
+    }
+
+    /// The floating origin moved the world: the spots the stopped tyres are stuck to go with it. Left
+    /// behind, each tyre reads as dragged kilometres off its spot, breaks free and kicks its chock out.
+    pub fn shift(&mut self, shift: Vector3<f32>) {
+        for anchor in self.legs.iter_mut().filter_map(|leg| leg.anchor.as_mut()) {
+            *anchor += shift;
+        }
     }
 
     pub fn chocked(&self) -> bool {

@@ -12,8 +12,9 @@
 use serde::Deserialize;
 use crate::ext::ui_layers::{self, GameUi};
 
-use pankarta_software::app::App;
-use pankarta_software::ui::color::{Fill, UiColor};
+use pankarta_software::core::app::App;
+use pankarta_software::common::color::Color;
+use pankarta_software::ui::fill::Fill;
 use pankarta_software::ui::ui_node::Style;
 use pankarta_software::utils::lerps::lerp;
 
@@ -34,8 +35,8 @@ pub struct ColorValue {
 fn default_alpha() -> u8 { 255 }
 
 impl ColorValue {
-    fn to_ui_color(self) -> UiColor {
-        UiColor::Rgba(self.r, self.g, self.b, self.a)
+    fn to_ui_color(self) -> Color {
+        Color::Rgba(self.r, self.g, self.b, self.a)
     }
 
     fn from_rgba_f32(rgba: [f32; 4]) -> ColorValue {

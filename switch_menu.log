@@ -1,0 +1,666 @@
+warning: unused import: `pankarta_software::rendering::render_sets::RenderSets`
+  --> src\frame_plans.rs:13:5
+   |
+13 | use pankarta_software::rendering::render_sets::RenderSets;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `pankarta_software::rendering::shader_library::Overlay`
+  --> src\frame_plans.rs:14:5
+   |
+14 | use pankarta_software::rendering::shader_library::Overlay;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `app::App` and `rendering::gizmos::Icon`
+  --> src\prefabs\aircraft\airframe\wings\surface.rs:72:5
+   |
+72 |     app::App, rendering::gizmos::Icon, scene_manager::node::properties::Model,
+   |     ^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unnecessary parentheses around assigned value
+ --> src\prefabs\aircraft\flight_controls\controls\stick.rs:9:23
+  |
+9 |         self.pitch += (pitch - self.pitch);
+  |                       ^                  ^
+  |
+  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+  |
+9 -         self.pitch += (pitch - self.pitch);
+9 +         self.pitch += pitch - self.pitch;
+  |
+
+warning: unnecessary parentheses around assigned value
+  --> src\prefabs\aircraft\flight_controls\controls\stick.rs:10:22
+   |
+10 |         self.roll += (roll - self.roll);
+   |                      ^                ^
+   |
+help: remove these parentheses
+   |
+10 -         self.roll += (roll - self.roll);
+10 +         self.roll += roll - self.roll;
+   |
+
+warning: unused imports: `KeyCode` and `SDL_Keycode`
+  --> src\prefabs\ground_unit\air_defense\radar.rs:16:17
+   |
+16 | use sdl2::sys::{KeyCode, SDL_Keycode};
+   |                 ^^^^^^^  ^^^^^^^^^^^
+
+warning: unused import: `crate::ext::ui_layers::GameUi`
+ --> src\prefabs\plane\plane.rs:7:5
+  |
+7 | use crate::ext::ui_layers::GameUi;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::prefabs::plane::utils`
+ --> src\prefabs\plane\flight_system.rs:2:5
+  |
+2 | use crate::prefabs::plane::utils;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `clamp`
+ --> src\prefabs\plane\flight_system.rs:3:16
+  |
+3 | use nalgebra::{clamp, Vector3};
+  |                ^^^^^
+
+warning: unused import: `self`
+  --> src\prefabs\plane\quick_list.rs:15:29
+   |
+15 | use crate::ext::ui_layers::{self, GameUi};
+   |                             ^^^^
+
+warning: unused import: `pankarta_software::rendering::ui::ui::Ui`
+  --> src\prefabs\plane\quick_list.rs:19:5
+   |
+19 | use pankarta_software::rendering::ui::ui::Ui;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `self`
+  --> src\prefabs\plane\quick_menu.rs:17:29
+   |
+17 | use crate::ext::ui_layers::{self, GameUi};
+   |                             ^^^^
+
+warning: unused import: `pankarta_software::rendering::ui::ui::Ui`
+  --> src\prefabs\plane\quick_menu.rs:21:5
+   |
+21 | use pankarta_software::rendering::ui::ui::Ui;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `self`
+  --> src\scenes\main_menu\rebind_modal.rs:36:29
+   |
+36 | use crate::ext::ui_layers::{self, GameUi};
+   |                             ^^^^
+
+warning: unused import: `crate::ext::input::InputExt`
+  --> src\scenes\main_menu\rebind_modal.rs:40:5
+   |
+40 | use crate::ext::input::InputExt;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `self`
+  --> src\scenes\play_old\animation_tracks.rs:13:29
+   |
+13 | use crate::ext::ui_layers::{self, GameUi};
+   |                             ^^^^
+
+warning: unused import: `pankarta_software::app::App`
+  --> src\scenes\play_old\animation_tracks.rs:15:5
+   |
+15 | use pankarta_software::app::App;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type `flight_manager` should have an upper camel case name
+   --> src\scenes\play_old\flight_manager.rs:205:12
+    |
+205 | pub struct flight_manager {
+    |            ^^^^^^^^^^^^^^ help: convert the identifier to upper camel case: `FlightManager`
+    |
+    = note: `#[warn(non_camel_case_types)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: unused import: `f32::consts::PI`
+  --> src\scenes\play_old.rs:37:5
+   |
+37 |     f32::consts::PI,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `AircraftEvent`
+  --> src\scenes\play_old.rs:66:20
+   |
+66 |         messages::{AircraftEvent, AircraftState},
+   |                    ^^^^^^^^^^^^^
+
+warning: unused import: `crate::ext::input::InputExt`
+  --> src\scenes\play_old.rs:71:5
+   |
+71 | use crate::ext::input::InputExt;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `UiNodeContent`
+  --> src\scenes\play_old.rs:99:46
+   |
+99 | use pankarta_software::ui::ui_node::{UiNode, UiNodeContent};
+   |                                              ^^^^^^^^^^^^^
+
+warning: unused import: `crate::prefabs::camera`
+  --> src\scenes\play\scene.rs:15:5
+   |
+15 | use crate::prefabs::camera;
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `sdl2::sys::KeyCode`
+  --> src\scenes\play\scene.rs:31:5
+   |
+31 | use sdl2::sys::KeyCode;
+   |     ^^^^^^^^^^^^^^^^^^
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:782:43
+    |
+782 |                         egui::Stroke::new(1.5, egui::Color32::GRAY),
+    |                                           ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+    = note: `#[warn(float_literal_f32_fallback)]` (part of `#[warn(future_incompatible)]`) on by default
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:789:43
+    |
+789 |                         egui::Stroke::new(1.0, egui::Color32::DARK_GRAY),
+    |                                           ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:796:43
+    |
+796 |                         egui::Stroke::new(1.0, egui::Color32::DARK_GRAY),
+    |                                           ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:830:43
+    |
+830 |                         egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 220, 60)),
+    |                                           ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:905:46
+    |
+905 |                 let grid = egui::Stroke::new(1.0, egui::Color32::DARK_GRAY);
+    |                                              ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:912:73
+    |
+912 |                 painter.circle_stroke(center, radius, egui::Stroke::new(1.5, egui::Color32::GRAY));
+    |                                                                         ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:969:71
+    |
+969 |                 painter.line_segment([center, dot], egui::Stroke::new(1.0, red));
+    |                                                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:971:71
+    |
+971 |                     painter.circle_stroke(dot, 6.0, egui::Stroke::new(2.0, red));
+    |                                                                       ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:989:39
+    |
+989 |                     egui::Stroke::new(1.5, egui::Color32::GRAY),
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1015:43
+     |
+1015 |                         egui::Stroke::new(1.0, egui::Color32::GRAY),
+     |                                           ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1085:81
+     |
+1085 | ...                   painter.rect_stroke(outline, 2.0, egui::Stroke::new(1.0, egui::Color32::GRAY), egui::StrokeKind::Inside);
+     |                                                                           ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1106:83
+     |
+1106 | ...                   painter.rect_stroke(strip, 1.0, egui::Stroke::new(1.0, egui::Color32::WHITE), egui::StrokeKind::Inside);
+     |                                                                         ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1175:36
+     |
+1175 | ...                   .width(1.5),
+     |                              ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1276:126
+     |
+1276 | ...                   plot_ui.points(egui_plot::Points::new("Recent flight", egui_plot::PlotPoints::from(dots)).radius(2.0));
+     |                                                                                                                        ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:485:122
+    |
+485 | ...uler.bottom())], egui::Stroke::new(1.0, visuals.weak_text_color()));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:523:65
+    |
+523 | ...   painter.rect_stroke(bar, 4.0, egui::Stroke::new(1.0, if lit { SELECTED_COLOR } else { PATH_COLOR }), egui::StrokeKind::Inside);
+    |                                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:529:132
+    |
+529 | ...ottom() - 1.0)], egui::Stroke::new(1.0, SELECTED_COLOR.gamma_multiply(0.7)));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:536:129
+    |
+536 | ...ottom() - 1.0)], egui::Stroke::new(2.0, PLAYHEAD_COLOR.gamma_multiply(0.8)));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:582:94
+    |
+582 | ...sition::Smooth { egui::Stroke::new(3.0, CAMERA_COLOR.gamma_multiply(0.8)) } else { egui::Stroke::new(1.0, CAMERA_COLOR.gamma_mul...
+    |                                       ^^^ help: explicitly specify the type as `f32`: `3.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:582:160
+    |
+582 | ...y(0.8)) } else { egui::Stroke::new(1.0, CAMERA_COLOR.gamma_multiply(0.35)) };
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:586:119
+    |
+586 | ...of(length), y)], egui::Stroke::new(1.0, CAMERA_COLOR.gamma_multiply(0.35)));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:597:98
+    |
+597 |                         painter.add(egui::Shape::convex_polygon(points, color, egui::Stroke::new(1.0, Color32::BLACK)));
+    |                                                                                                  ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:600:83
+    |
+600 |                         painter.circle(center, KEY_SIZE, color, egui::Stroke::new(1.0, Color32::BLACK));
+    |                                                                                   ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:643:121
+    |
+643 | ...ead_x, bottom)], egui::Stroke::new(1.5, PLAYHEAD_COLOR));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:644:105
+    |
+644 | ...s2(x0, bottom)], egui::Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor.rs:376:9
+    |
+376 |         1.0,
+    |         ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:1808:66
+     |
+1808 |             painter.circle_stroke(center, 4.0, egui::Stroke::new(1.5, color));
+     |                                                                  ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:1816:76
+     |
+1816 |             painter.line_segment([points[0], points[1]], egui::Stroke::new(1.5, color));
+     |                                                                            ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:1817:76
+     |
+1817 |             painter.line_segment([points[1], points[2]], egui::Stroke::new(1.5, color));
+     |                                                                            ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:1903:40
+     |
+1903 |         let stroke = egui::Stroke::new(1.0, visuals.weak_text_color().gamma_multiply(0.5));
+     |                                        ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:2009:13
+     |
+2009 |             1.0,
+     |             ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\tactical_ui.rs:522:83
+    |
+522 |             ui.painter().hline(grid.response.rect.x_range(), y, egui::Stroke::new(2.0, NEXT_POINT_COLOR));
+    |                                                                                   ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\tactical_ui.rs:575:124
+    |
+575 | ...ht() - 2.0, y)], egui::Stroke::new(1.5, color));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\tactical_ui.rs:594:36
+    |
+594 |     let stroke = egui::Stroke::new(1.5, color);
+    |                                    ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: unused variable: `ease`
+ --> src\prefabs\aircraft\flight_controls\controls\stick.rs:8:13
+  |
+8 |         let ease = (dt * 6.0).min(1.0);
+  |             ^^^^ help: if this is intentional, prefix it with an underscore: `_ease`
+  |
+  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `app`
+  --> src\scenes\main_menu\rebind_modal.rs:91:43
+   |
+91 | fn set_bind_display(ui: &mut impl GameUi, app: &mut App, text: &str, color: UiColor) {
+   |                                           ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+  --> src\scenes\main_menu\ui.rs:57:37
+   |
+57 | fn show_panel(ui: &mut impl GameUi, app: &mut App, id: &str) {
+   |                                     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+  --> src\scenes\main_menu\ui.rs:81:48
+   |
+81 | fn open_settings_section(ui: &mut impl GameUi, app: &mut App, id: &str) {
+   |                                                ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:110:5
+    |
+110 |     app: &mut App,
+    |     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:427:23
+    |
+427 | fn settings_row_named(app: &mut App, name: &str, name_width: f32) -> UiNode {
+    |                       ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:479:24
+    |
+479 | fn head_tracking_value(app: &mut App, selected: HeadTrackingSource) -> UiNode {
+    |                        ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:538:17
+    |
+538 | fn retry_button(app: &mut App) -> UiNode {
+    |                 ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:592:48
+    |
+592 | fn refresh_head_tracking(ui: &mut impl GameUi, app: &mut App) {
+    |                                                ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+    --> src\scenes\main_menu\ui.rs:1036:30
+     |
+1036 | fn controller_action_buttons(app: &mut App) -> UiNode {
+     |                              ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+    --> src\scenes\main_menu\ui.rs:1077:53
+     |
+1077 | fn paint_controller_selection(ui: &mut impl GameUi, app: &mut App) {
+     |                                                     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+    --> src\scenes\main_menu\ui.rs:1217:37
+     |
+1217 | fn show_level(ui: &mut impl GameUi, app: &mut App, id: &str) {
+     |                                     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `ui`
+    --> src\scenes\main_menu\ui.rs:1367:49
+     |
+1367 |                     footer_button(app, "Play", |ui, app| {
+     |                                                 ^^ help: if this is intentional, prefix it with an underscore: `_ui`
+
+warning: unused variable: `app`
+    --> src\scenes\main_menu\ui.rs:1387:5
+     |
+1387 |     app: &mut App,
+     |     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unreachable pattern
+   --> src\scenes\play_old\event_handling.rs:114:21
+    |
+111 |                     EventType::PlayAudio(audio_file) => {
+    |                     -------------------------------- matches all the relevant values
+...
+114 |                     _ => {
+    |                     ^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `app`
+   --> src\scenes\play_old\hud.rs:619:59
+    |
+619 |     pub(super) fn sync_hud_boot(&mut self, scene: &Scene, app: &mut App, was_hiding_hud: bool) {
+    |                                                           ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\play_old\hud.rs:663:54
+    |
+663 |     pub(super) fn hide_hud(&self, scene: &mut Scene, app: &mut App) {
+    |                                                      ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `ui_delta_time`
+    --> src\scenes\play_old\hud.rs:2343:17
+     |
+2343 |             let ui_delta_time = ui_elapsed.as_secs_f32();
+     |                 ^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_ui_delta_time`
+
+warning: unused variable: `app`
+  --> src\scenes\play_old\pilot_view.rs:70:65
+   |
+70 |     pub(super) fn update_g_vision(&mut self, scene: &mut Scene, app: &mut App) {
+   |                                                                 ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `mouse_free`
+   --> src\scenes\play_old.rs:755:25
+    |
+755 |                     let mouse_free = self.mouse_free();
+    |                         ^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_mouse_free`
+
+warning: variable does not need to be mutable
+   --> src\scenes\play\scene.rs:329:13
+    |
+329 |         let mut flight_manager = FlightManager::new();
+    |             ----^^^^^^^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `HOT` is never used
+  --> src\scenes\main_menu\controller_viz.rs:53:7
+   |
+53 | const HOT: UiColor = UiColor::Rgb(255, 170, 60);
+   |       ^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `alert_state` and `time_alert` are never read
+   --> src\scenes\play_old.rs:103:5
+    |
+102 | pub struct BlinkingAlert {
+    |            ------------- fields in this struct
+103 |     alert_state: bool,
+    |     ^^^^^^^^^^^
+104 |     time_alert: f32,
+    |     ^^^^^^^^^^
+
+warning: associated function `map_to_range` is never used
+    --> src\scenes\play_old\hud.rs:2449:19
+     |
+ 609 | impl PlayOld {
+     | ------------ associated function in this implementation
+...
+2449 |     pub(super) fn map_to_range(
+     |                   ^^^^^^^^^^^^
+
+warning: unused `std::result::Result` that must be used
+   --> src\scenes\play\scene.rs:326:9
+    |
+326 |         scene.spawn_node(app, Camera::new(&player).prefab(scene));
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+326 |         let _ = scene.spawn_node(app, Camera::new(&player).prefab(scene));
+    |         +++++++
+
+warning: `project-skies` (bin "project-skies") generated 83 warnings (run `cargo fix --bin "project-skies" -p project-skies` to apply 77 suggestions)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 0.35s
+     Running `target\debug\project-skies.exe`
+[    0.232s error wgpu_hal] GENERAL [Loader Message (0x0)]
+	loader_get_json: Failed to open JSON file C:\Program Files (x86)\Epic Games\Epic Online Services\managedArtifacts\98bc04bc842e4906993fd6d6644ffb8d\EOSOverlayVkLayer-Win64.json
+[    0.232s error wgpu_hal] 	objects: (type: INSTANCE, hndl: 0x268d898de40, name: ?)
+[    0.234s warn  wgpu_hal] GENERAL [Loader Message (0x0)]
+	Removing layer VK_LAYER_AMD_switchable_graphics (C:\WINDOWS\System32\DriverStore\FileRepository\amdvlk.inf_amd64_1d6da6c2496b97d2\amd-vulkan64.json) because it is a duplicate of VK_LAYER_AMD_switchable_graphics (C:\WINDOWS\System32\DriverStore\FileRepository\u0206089.inf_amd64_5593d468e2fdf941\B026794\amd-vulkan64.json)
+[    0.235s warn  wgpu_hal] 	objects: (type: INSTANCE, hndl: 0x268d898de40, name: ?)
+[    0.689s info  pankarta_software] drawing with DirectX 12 on AMD  Radeon RX 7800 XT (driver: 32.0.32029.2010 )
+[    0.689s warn  wgpu_core] Missing downlevel flags: DownlevelFlags(VERTEX_AND_INSTANCE_INDEX_RESPECTS_RESPECTIVE_FIRST_VALUE_IN_INDIRECT_DRAW)
+The underlying API or device in use does not support enough features to be a fully compliant implementation of WebGPU. A subset of the features can still be used. If you are running this program on native and not in a browser and wish to limit the features you use to the supported subset, call Adapter::downlevel_properties or Device::downlevel_properties to get a listing of the features the current platform supports.
+[    0.689s warn  wgpu_core] DownlevelCapabilities {
+    flags: DownlevelFlags(
+        COMPUTE_SHADERS | FRAGMENT_WRITABLE_STORAGE | INDIRECT_EXECUTION | BASE_VERTEX | READ_ONLY_DEPTH_STENCIL | NON_POWER_OF_TWO_MIPMAPPED_TEXTURES | CUBE_ARRAY_TEXTURES | COMPARISON_SAMPLERS | INDEPENDENT_BLEND | VERTEX_STORAGE | ANISOTROPIC_FILTERING | FRAGMENT_STORAGE | MULTISAMPLED_SHADING | DEPTH_TEXTURE_AND_BUFFER_COPIES | WEBGPU_TEXTURE_FORMAT_SUPPORT | BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED | UNRESTRICTED_INDEX_BUFFER | FULL_DRAW_INDEX_UINT32 | DEPTH_BIAS_CLAMP | VIEW_FORMATS | UNRESTRICTED_EXTERNAL_TEXTURE_COPIES | SURFACE_VIEW_FORMATS | NONBLOCKING_QUERY_RESOLVE,
+    ),
+    limits: DownlevelLimits,
+    shader_model: Sm5,
+}
+error: process didn't exit successfully: `target\debug\project-skies.exe` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)
+^C

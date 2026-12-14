@@ -93,7 +93,8 @@ impl FlightControls {
             .throttle
             .follow_lever(input.absolute_value("throttle_axis"));
         self.cockpit.stick.follow(
-            input.action_axis("pitch_up", "pitch_down"),
+            // Pitch up is the stick back, which is positive (see `Stick`)
+            input.action_axis("pitch_down", "pitch_up"),
             input.action_axis("roll_left", "roll_right"),
             dt,
         );
@@ -120,11 +121,28 @@ impl FlightControls {
         if input.is_action_just_pressed("toggle_nws") {
             self.cockpit.nws = !self.cockpit.nws;
         }
+        // The gear handle up: the nose wheel steering drops out (and can't be engaged) - the wheel goes up centered
+        if self.cockpit.gear_lever == GearLever::Up {
+            self.cockpit.nws = false;
+        }
         if input.is_action_just_pressed("toggle_le_flaps_lock") {
             self.cockpit.flaps.le_flaps_lock = !self.cockpit.flaps.le_flaps_lock;
         }
         if input.is_action_just_pressed("toggle_air_brake") {
             self.cockpit.speedbrake.toggle();
+        }
+    }
+
+    // The cockpit for a pilot that isn't the player's input (see aircraft/autopilot)
+    pub fn cockpit_mut(&mut self) -> &mut Cockpit {
+        &mut self.cockpit
+    }
+
+    // The fly-by-wire's g at full stick (pushing, pulling) and roll rate at full stick (rad/s)
+    pub fn limits(&self) -> ((f32, f32), f32) {
+        match &self.control_system {
+            ControlSystem::FlyByWire(fbw) => (fbw.g_limits, fbw.roll_rate),
+            _ => ((-3.0, 9.0), 300f32.to_radians()),
         }
     }
 

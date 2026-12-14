@@ -409,7 +409,7 @@ pub(super) struct CollimatedHud {
 /// front of the camera is returned even when it falls outside the screen,
 /// so the glass outline stays intact when it crosses the edge.
 pub(super) fn project_hud_point(
-    active: &pankarta_software::rendering::camera::handler::CameraInstance,
+    active: &pankarta_software::world3d::camera::handler::CameraInstance,
     world: Vector3<f32>,
     screen_width: f32,
     screen_height: f32,
@@ -443,7 +443,7 @@ pub(super) fn project_hud_point(
 /// change it. Zooming in grows it; the line widths follow (the text is on the
 /// plate itself - see `GlassMap::text_frame`).
 pub(super) fn plate_print_scale(
-    active: &pankarta_software::rendering::camera::handler::CameraInstance,
+    active: &pankarta_software::world3d::camera::handler::CameraInstance,
     map: &GlassMap,
     screen_width: f32,
     screen_height: f32,
@@ -666,7 +666,7 @@ impl PlayOld {
         }
         for hud in Self::FLIGHT_HUD {
             if let Some(node) = scene.ui_node(hud) {
-                if node.is_active {
+                if node.is_active() {
                     node.set_active(false);
                 }
             }
@@ -723,20 +723,20 @@ impl PlayOld {
         // The velocity marker's "o" on the plate (px) - the screen one's.
         const VELOCITY_MARKER_FONT: f32 = 14.0;
 
-        app.renderer
+        app.visuals
             .render_sets
             .lines("hud_horizon_lines")
             .dynamic
             .clear();
-        app.renderer
+        app.visuals
             .render_sets
             .lines("hud_screen_lines")
             .dynamic
             .clear();
-        app.renderer.render_sets.lines("hud_lines").dynamic.clear();
-        app.renderer.render_sets.text("hud_text").clear();
-        app.renderer.render_sets.text("hud_text").mask = None;
-        app.renderer.render_sets.text("hmd_text").clear();
+        app.visuals.render_sets.lines("hud_lines").dynamic.clear();
+        app.visuals.render_sets.text("hud_text").clear();
+        app.visuals.render_sets.text("hud_text").mask = None;
+        app.visuals.render_sets.text("hmd_text").clear();
         self.weapons.hmd_cue.set(None);
 
         let (screen_width, screen_height) =
@@ -782,7 +782,7 @@ impl PlayOld {
 
         let game_ui_shown = scene
             .ui_node("hud/game_ui")
-            .is_some_and(|node| node.is_active);
+            .is_some_and(|node| node.is_active());
         // Only from the cockpit of the player's own jet - it's the pilot's
         // HUD, not the camera's.
         let in_cockpit = self.in_own_cockpit(scene);
@@ -973,8 +973,8 @@ impl PlayOld {
                 .and_then(|points| convex_mask(points, 0.0))
                 .unwrap_or_else(|| vec![[0.0, 0.0, -1.0]])
         });
-        app.renderer.render_sets.lines("hud_lines").mask = plate_mask.clone();
-        app.renderer.render_sets.text("hud_text").mask = plate_mask.clone();
+        app.visuals.render_sets.lines("hud_lines").mask = plate_mask.clone();
+        app.visuals.render_sets.text("hud_text").mask = plate_mask.clone();
         // The seeker's symbol - from any view, on the plate while it's up.
         if let Some(symbol) = self.weapons.hud_symbol.clone() {
             self.draw_hud_symbol(
@@ -1017,16 +1017,11 @@ impl PlayOld {
             let mut from = bottom;
             while from < top {
                 let to = (from + DASH_DEG).min(top);
-                app.renderer
+                app.visuals
                     .render_sets
                     .lines("hud_lines")
                     .dynamic
-                    .push(LineInstance {
-                        start: at(from).into(),
-                        end: at(to).into(),
-                        color: COLOR,
-                        width: 1.5 * scale * plate_print,
-                    });
+                    .push(LineInstance::segment(at(from).into(), at(to).into(), COLOR, 1.5 * scale * plate_print));
                 from += DASH_DEG + DASH_GAP_DEG;
             }
         }
@@ -1040,7 +1035,7 @@ impl PlayOld {
         // against the plate at the physics' rate.
         let marker_shown = scene
             .ui_node("hud/velocity_marker")
-            .is_some_and(|node| node.is_active);
+            .is_some_and(|node| node.is_active());
         if let (Some(map), Some(body_velocity), true) = (
             &fixed_map,
             self.hud.player_body_velocity,
@@ -1051,8 +1046,8 @@ impl PlayOld {
                     direction,
                     VELOCITY_MARKER_FONT * 0.5 * scale * map.meters_per_pixel(),
                 );
-                let color = UiColor::Rgb(0, 255, 77).to_rgba_f32();
-                app.renderer.render_sets.text("hud_text").push(
+                let color = Color::Rgb(0, 255, 77).to_rgba_f32();
+                app.visuals.render_sets.text("hud_text").push(
                     "o",
                     HUD_FONT,
                     map.text_frame(at, VELOCITY_MARKER_FONT * scale),
@@ -1147,23 +1142,23 @@ impl PlayOld {
             // On the plate the readout is drawn on it (below), not as the
             // screen label.
             node.set_active(visible && fixed_map.is_none());
-            node.style.font_size = Some(hud_readout_font(key) * scale);
+            node.update_style(|style| style.set_font_size(hud_readout_font(key) * scale));
             if key == "hud_radar_altitude" {
-                node.style.text_color = Some(if radar_red {
-                    UiColor::Rgb(255, 64, 64)
+                node.update_style(|style| style.set_text_color(if radar_red {
+                    Color::Rgb(255, 64, 64)
                 } else {
-                    UiColor::Rgb(0, 255, 77)
-                });
+                    Color::Rgb(0, 255, 77)
+                }));
                 if let Some(label) = node.as_label_mut() {
                     label.set_text(&format!("R: {radar_altitude:.0}"));
                 }
             }
             if key == "hud_corner_fuel" {
-                node.style.text_color = Some(if fuel_red {
-                    UiColor::Rgb(255, 64, 64)
+                node.update_style(|style| style.set_text_color(if fuel_red {
+                    Color::Rgb(255, 64, 64)
                 } else {
-                    UiColor::Rgb(0, 255, 77)
-                });
+                    Color::Rgb(0, 255, 77)
+                }));
                 if let Some(label) = node.as_label_mut() {
                     label.set_text(&format!("{:.0}%", fuel_fraction * 100.0));
                 }
@@ -1186,7 +1181,7 @@ impl PlayOld {
             }
             if key == "hud_cms_cue" {
                 if let Some((text, _, alpha)) = &cms_cue {
-                    node.style.text_color = Some(UiColor::Rgba(0, 255, 77, (alpha * 255.0) as u8));
+                    node.update_style(|style| style.set_text_color(Color::Rgba(0, 255, 77, (alpha * 255.0) as u8)));
                     if let Some(label) = node.as_label_mut() {
                         label.set_text(text);
                     }
@@ -1197,13 +1192,13 @@ impl PlayOld {
             // turns, grows and shrinks with the plate.
             if let (Some(map), true) = (&fixed_map, visible) {
                 let color = node
-                    .style
+                    .style()
                     .text_color
-                    .unwrap_or(UiColor::Rgb(0, 255, 77))
+                    .unwrap_or(Color::Rgb(0, 255, 77))
                     .to_rgba_f32();
                 let font_size = hud_readout_font(key) * scale;
                 if let Some(label) = node.as_label_mut() {
-                    app.renderer.render_sets.text("hud_text").push(
+                    app.visuals.render_sets.text("hud_text").push(
                         label.text(),
                         label.font(),
                         map.text_frame(map.at(x, y), font_size),
@@ -1359,8 +1354,8 @@ impl PlayOld {
                 .flatten()
         };
         if let Some(hud) = &collimated {
-            app.renderer.render_sets.lines("hud_horizon_lines").mask = hud.gpu_mask.clone();
-            app.renderer.render_sets.text("hud_text").mask = hud.gpu_mask.clone();
+            app.visuals.render_sets.lines("hud_horizon_lines").mask = hud.gpu_mask.clone();
+            app.visuals.render_sets.text("hud_text").mask = hud.gpu_mask.clone();
         }
         let collimating = collimated.is_some();
         let map_for_lines = collimated
@@ -1380,29 +1375,19 @@ impl PlayOld {
                 if let Some(map) = map_for_lines {
                     let start = map.at(start.0, start.1);
                     let end = map.at(end.0, end.1);
-                    app.renderer
+                    app.visuals
                         .render_sets
                         .lines("hud_horizon_lines")
                         .dynamic
-                        .push(LineInstance {
-                            start: start.into(),
-                            end: end.into(),
-                            color: line_color.get(),
-                            width: width * print_scale,
-                        });
+                        .push(LineInstance::segment(start.into(), end.into(), line_color.get(), width * print_scale));
                 }
                 return;
             }
-            app.renderer
+            app.visuals
                 .render_sets
                 .lines("hud_screen_lines")
                 .dynamic
-                .push(LineInstance {
-                    start: [snap(start.0), snap(start.1), 0.0],
-                    end: [snap(end.0), snap(end.1), 0.0],
-                    color: line_color.get(),
-                    width,
-                });
+                .push(LineInstance::segment([snap(start.0), snap(start.1), 0.0], [snap(end.0), snap(end.1), 0.0], line_color.get(), width));
         };
         // The shader runs each line half its width past its ends, so the
         // ends meet the side line in a square corner.
@@ -1593,16 +1578,16 @@ impl PlayOld {
                 if let Some(node) = scene.ui_node("hud/hud_heading") {
                     node.set_active(false);
                     let color = node
-                        .style
+                        .style()
                         .text_color
-                        .unwrap_or(UiColor::Rgb(0, 255, 77))
+                        .unwrap_or(Color::Rgb(0, 255, 77))
                         .to_rgba_f32();
                     if let (Some(label), true) = (node.as_label_mut(), hud.visible) {
                         let frame = hud.map.text_frame(
                             hud.map.at(middle_x, heading_y),
                             hud_readout_font("hud_heading") * scale,
                         );
-                        app.renderer.render_sets.text("hud_text").push(
+                        app.visuals.render_sets.text("hud_text").push(
                             label.text(),
                             label.font(),
                             frame,
@@ -1611,7 +1596,7 @@ impl PlayOld {
                     }
                 }
             } else if let Some(node) = scene.ui_node("hud/hud_heading") {
-                node.style.font_size = Some(16.0 * scale);
+                node.update_style(|style| style.set_font_size(16.0 * scale));
             }
         }
 
@@ -1626,7 +1611,7 @@ impl PlayOld {
         ]
         .map(|(x, y)| [x * to_pixels, y * to_pixels]);
         if collimated.is_none() {
-            app.renderer.render_sets.lines("hud_horizon_lines").mask =
+            app.visuals.render_sets.lines("hud_horizon_lines").mask =
                 convex_mask(&ladder_box, 2.0 * to_pixels);
         }
         let across = Vector3::y().cross(&toward);
@@ -1675,12 +1660,7 @@ impl PlayOld {
             // a line can enter the glass at the edge of the view.
             let ahead = (center - active.position()).dot(&look) > 0.0;
             let in_view = collimated.is_some()
-                || app
-                    .renderer
-                    .camera_resources
-                    .world_to_screen(
-                        active,
-                        Point3::from(center),
+                || active.world_to_screen(Point3::from(center),
                         screen_width as u32,
                         screen_height as u32,
                     )
@@ -1723,16 +1703,11 @@ impl PlayOld {
                     } else {
                         line_w
                     };
-                    app.renderer
+                    app.visuals
                         .render_sets
                         .lines("hud_horizon_lines")
                         .dynamic
-                        .push(LineInstance {
-                            start: start.into(),
-                            end: end.into(),
-                            color: COLOR,
-                            width,
-                        });
+                        .push(LineInstance::segment(start.into(), end.into(), COLOR, width));
                 }
                 // Its number past each end - not the horizon's.
                 if step != 0 {
@@ -1751,9 +1726,7 @@ impl PlayOld {
                     }
                     if collimated.is_some() {
                         glass_labels.push((at, degrees.to_string()));
-                    } else if let Some(point) = app.renderer.camera_resources.world_to_screen(
-                        active,
-                        Point3::from(at),
+                    } else if let Some(point) = active.world_to_screen(Point3::from(at),
                         screen_width as u32,
                         screen_height as u32,
                     ) {
@@ -1774,9 +1747,9 @@ impl PlayOld {
                         .map(|(x, y, text)| (hud.map.at(x, y), text)),
                 );
             }
-            let color = UiColor::Rgb(0, 255, 77).to_rgba_f32();
+            let color = Color::Rgb(0, 255, 77).to_rgba_f32();
             for (at, text) in glass_labels {
-                app.renderer.render_sets.text("hud_text").push(
+                app.visuals.render_sets.text("hud_text").push(
                     &text,
                     HUD_FONT,
                     hud.map.text_frame(at, SMALL_LABEL_FONT * scale),
@@ -1808,7 +1781,7 @@ impl PlayOld {
                 continue;
             };
             node.set_active(true);
-            node.style.font_size = Some(SMALL_LABEL_FONT * hud_font_scale(scale, 1.0));
+            node.update_style(|style| style.set_font_size(SMALL_LABEL_FONT * hud_font_scale(scale, 1.0)));
             ui_layers::place(
                 node,
                 x - label_width / 2.0,
@@ -1866,16 +1839,11 @@ impl PlayOld {
             .map(|corner| map.from_plane(corner.x, corner.y));
         for index in 0..3 {
             let (start, end) = (corners[index], corners[(index + 1) % 3]);
-            app.renderer
+            app.visuals
                 .render_sets
                 .lines("hud_lines")
                 .dynamic
-                .push(LineInstance {
-                    start: start.into(),
-                    end: end.into(),
-                    color,
-                    width: LINE_WIDTH * scale * print_scale,
-                });
+                .push(LineInstance::segment(start.into(), end.into(), color, LINE_WIDTH * scale * print_scale));
         }
     }
 
@@ -2039,16 +2007,11 @@ impl PlayOld {
             self.weapons.hmd_cue.set(Some(look));
             let color = [COLOR[0], COLOR[1], COLOR[2], 0.9 * alpha];
             let mut boresight_line = |start: (f32, f32), end: (f32, f32)| {
-                app.renderer
+                app.visuals
                     .render_sets
                     .lines("hud_screen_lines")
                     .dynamic
-                    .push(LineInstance {
-                        start: [start.0, start.1, 0.0],
-                        end: [end.0, end.1, 0.0],
-                        color,
-                        width: line_width,
-                    });
+                    .push(LineInstance::segment([start.0, start.1, 0.0], [end.0, end.1, 0.0], color, line_width));
             };
             let nose = map.aircraft_rot * Vector3::z();
             if nose.angle(&look).to_degrees() > limit {
@@ -2166,9 +2129,7 @@ impl PlayOld {
             .map(|instance| instance.instance.transform.position);
         let (width, height) = (app.window.size.width, app.window.size.height);
         let out_of_view = target.filter(|target| {
-            app.renderer
-                .camera_resources
-                .world_to_screen(active, Point3::from(*target), width, height)
+            active.world_to_screen(Point3::from(*target), width, height)
                 .is_none()
         });
         if let Some(target) = out_of_view {
@@ -2203,16 +2164,11 @@ impl PlayOld {
         }
 
         for (start, end) in lines {
-            app.renderer
+            app.visuals
                 .render_sets
                 .lines("hud_screen_lines")
                 .dynamic
-                .push(LineInstance {
-                    start: [start.0, start.1, 0.0],
-                    end: [end.0, end.1, 0.0],
-                    color: line_color,
-                    width: line_width,
-                });
+                .push(LineInstance::segment([start.0, start.1, 0.0], [end.0, end.1, 0.0], line_color, line_width));
         }
         // The bearing where the head points (north +Z, east -X - as the HUD's
         // heading tape has it); straight up or down, the last one stands.
@@ -2238,7 +2194,7 @@ impl PlayOld {
                 ("hud_heading", Some(bearing)) => bearing.clone(),
                 _ => label.text().to_owned(),
             };
-            app.renderer.render_sets.text("hmd_text").push(
+            app.visuals.render_sets.text("hmd_text").push(
                 &text,
                 HUD_FONT,
                 TextFrame::screen(x, y, READOUT_FONT * to_pixels),
@@ -2308,10 +2264,7 @@ impl PlayOld {
         } else {
             let active = scene.cameras.active();
             let (width, height) = (app.window.size.width, app.window.size.height);
-            if app
-                .renderer
-                .camera_resources
-                .world_to_screen(active, Point3::from(point), width, height)
+            if active.world_to_screen(Point3::from(point), width, height)
                 .is_none()
             {
                 return;
@@ -2345,16 +2298,11 @@ impl PlayOld {
         };
         for index in 0..4 {
             let (start, end) = (corners[index], corners[(index + 1) % 4]);
-            app.renderer
+            app.visuals
                 .render_sets
                 .lines("hud_lines")
                 .dynamic
-                .push(LineInstance {
-                    start: start.into(),
-                    end: end.into(),
-                    color: COLOR,
-                    width,
-                });
+                .push(LineInstance::segment(start.into(), end.into(), COLOR, width));
         }
     }
 

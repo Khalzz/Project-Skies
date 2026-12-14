@@ -3,9 +3,9 @@
 //! tracks ("mission_intro/backdrop", "mission_intro/card/title"...) before
 //! the flight starts.
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::prelude::Scene;
-use pankarta_software::ui::color::UiColor;
+use pankarta_software::common::color::Color;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{Anchor, Orientation, PositionValue, SizeValue};
 
@@ -24,24 +24,24 @@ pub(super) fn spawn(scene: &mut Scene, app: &mut App) {
         Some(level) => (level.mission_title, level.location, level.mission_date),
         None => ("Unknown Mission".to_owned(), String::new(), String::new()),
     };
-    let line = |text: &str, size: f32, color: UiColor| {
+    let line = |text: &str, size: f32, color: Color| {
         label(text).set_font_size(size).set_text_color(color.with_alpha(0.0))
     };
 
     let backdrop = UiNode::container()
         .set_size(SizeValue::Percent(100.0), SizeValue::Percent(100.0))
         .set_position(PositionValue::Start(0.0), PositionValue::Start(0.0))
-        .set_background_color(UiColor::Rgba(0, 0, 0, 255));
+        .set_background_color(Color::Rgba(0, 0, 0, 255));
     let card = UiNode::container()
         .set_orientation(Orientation::Vertical)
         .set_size(SizeValue::Fit, SizeValue::Fit)
         .set_position(PositionValue::Start(60.0), PositionValue::Center(0.0))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child_anchor(Anchor::Start, Anchor::Start)
         .set_gap(8.0)
-        .set_child("title", line(&title, 34.0, UiColor::WHITE))
-        .set_child("location", line(&location, 20.0, UiColor::Rgb(210, 210, 210)))
-        .set_child("date", line(&date, 16.0, UiColor::Rgb(170, 170, 170)));
+        .set_child("title", line(&title, 34.0, Color::WHITE))
+        .set_child("location", line(&location, 20.0, Color::Rgb(210, 210, 210)))
+        .set_child("date", line(&date, 16.0, Color::Rgb(170, 170, 170)));
 
     let intro = ui_layers::screen_root()
         .set_child("backdrop", backdrop)

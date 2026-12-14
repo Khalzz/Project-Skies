@@ -530,10 +530,7 @@ impl PlayOld {
         };
         let active = scene.cameras.active();
         let (width, height) = (app.window.size.width, app.window.size.height);
-        if app
-            .renderer
-            .camera_resources
-            .world_to_screen(active, Point3::from(target), width, height)
+        if active.world_to_screen(Point3::from(target), width, height)
             .is_some()
         {
             // In view - its square shows where it is.
@@ -579,16 +576,11 @@ impl PlayOld {
                 corners[index] * to_pixels,
                 corners[(index + 1) % 3] * to_pixels,
             );
-            app.renderer
+            app.visuals
                 .render_sets
                 .lines("hud_screen_lines")
                 .dynamic
-                .push(LineInstance {
-                    start: [start.x, start.y, 0.0],
-                    end: [end.x, end.y, 0.0],
-                    color: COLOR,
-                    width: WIDTH,
-                });
+                .push(LineInstance::segment([start.x, start.y, 0.0], [end.x, end.y, 0.0], COLOR, WIDTH));
         }
     }
 
@@ -754,7 +746,7 @@ impl PlayOld {
             .aircraft()
             .map(|(_, placement)| placement.name.clone())
             .collect();
-        const PLAIN: UiColor = UiColor::Rgb(230, 230, 230);
+        const PLAIN: Color = Color::Rgb(230, 230, 230);
         for name in names {
             let Some(plane) = scene
                 .content
@@ -797,12 +789,12 @@ impl PlayOld {
 
     /// The aircraft `name`'s coalition's color - grey when it isn't in the
     /// map.
-    pub(super) fn team_color(&self, name: &str) -> UiColor {
+    pub(super) fn team_color(&self, name: &str) -> Color {
         match self.flight_manager.map().find(name) {
             Some((coalition, _)) => {
-                UiColor::Rgb(coalition.color.0, coalition.color.1, coalition.color.2)
+                Color::Rgb(coalition.color.0, coalition.color.1, coalition.color.2)
             }
-            None => UiColor::Rgb(180, 180, 180),
+            None => Color::Rgb(180, 180, 180),
         }
     }
 }

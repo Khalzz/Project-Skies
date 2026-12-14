@@ -35,21 +35,24 @@
 use std::sync::Mutex;
 use crate::ext::ui_layers::{self, GameUi};
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::input::action::Binding;
 use crate::ext::input::InputExt;
 
-use pankarta_software::ui::color::UiColor;
+use pankarta_software::common::color::Color;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{Anchor, Orientation, SizeValue};
-use crate::ui::{button, card, label};
+use pankarta_software::ui::widgets::{modal, CardStyle, ModalStyle};
+use crate::ui::{button, label};
 use super::ui::keycap_style;
 
 const MODAL_KEY: &str = "RebindModal";
-const TITLE_PATH: &str = "RebindModal/Card/Title";
-const BIND_PATH: &str = "RebindModal/Card/Bind";
-const DELETE_PATH: &str = "RebindModal/Card/Actions/Delete";
-const SAVE_PATH: &str = "RebindModal/Card/Actions/Save";
+// The engine's `modal` puts what's passed in at "card/content" under its root.
+const TITLE_PATH: &str = "RebindModal/card/content/Title";
+const BIND_PATH: &str = "RebindModal/card/content/Bind";
+const DELETE_PATH: &str = "RebindModal/card/content/Actions/Delete";
+const SAVE_PATH: &str = "RebindModal/card/content/Actions/Save";
+const CONTENT_WIDTH: f32 = 440.0;
 
 const CLICK_TO_BIND: &str = "Click here to bind";
 const LISTENING_LABEL: &str = "Press any key, button or axis...";
@@ -85,7 +88,7 @@ static STATE: Mutex<RebindModalState> = Mutex::new(RebindModalState { open_actio
 /// for all three of its states (bound/placeholder at open, "listening" during
 /// capture, "New binding: ..." once one's staged), see this module's own doc
 /// comment.
-fn set_bind_display(ui: &mut impl GameUi, app: &mut App, text: &str, color: UiColor) {
+fn set_bind_display(ui: &mut impl GameUi, app: &mut App, text: &str, color: Color) {
     if let Some(node) = ui.ui_node(BIND_PATH) {
         node.update_style(|s| s.set_text_color(color));
         if let Some(label_ref) = node.as_label_mut() {
@@ -160,8 +163,8 @@ pub fn open(ui: &mut impl GameUi, app: &mut App, action: &str, edit_index: Optio
     }
     let existing = edit_index.and_then(|index| app.input.action_bindings(action).get(index).cloned());
     match existing {
-        Some(binding) => set_bind_display(ui, app, &binding.label(), UiColor::Rgb(220, 220, 220)),
-        None => set_bind_display(ui, app, CLICK_TO_BIND, UiColor::Rgb(160, 160, 160)),
+        Some(binding) => set_bind_display(ui, app, &binding.label(), Color::Rgb(220, 220, 220)),
+        None => set_bind_display(ui, app, CLICK_TO_BIND, Color::Rgb(160, 160, 160)),
     }
     if let Some(delete_button) = ui.ui_node(DELETE_PATH) {
         delete_button.set_active(edit_index.is_some());
@@ -206,7 +209,7 @@ fn start_capture(ui: &mut impl GameUi, app: &mut App) {
         save_button.set_active(false);
     }
     let lever = STATE.lock().unwrap().open_action.as_deref().is_some_and(|action| LEVER_ACTIONS.contains(&action));
-    set_bind_display(ui, app, if lever { LISTENING_LEVER_LABEL } else { LISTENING_LABEL }, UiColor::Rgb(255, 210, 120));
+    set_bind_display(ui, app, if lever { LISTENING_LEVER_LABEL } else { LISTENING_LABEL }, Color::Rgb(255, 210, 120));
 }
 
 /// Polls for a newly captured binding while the modal's open - call every
@@ -239,69 +242,53 @@ pub fn update(ui: &mut impl GameUi, app: &mut App) {
         state.capturing = false;
         state.captured = Some(binding.clone());
     }
-    set_bind_display(ui, app, &format!("New binding: {}", binding.label()), UiColor::WHITE);
+    set_bind_display(ui, app, &format!("New binding: {}", binding.label()), Color::WHITE);
     if let Some(save_button) = ui.ui_node(SAVE_PATH) {
         save_button.set_active(true);
     }
 }
 
-/// Builds the modal's shell once - call from main_menu::ui::build and add the
-/// result as a top-level Layer child (inactive by default, see open()/close()).
-///
-/// The outer node IS the dimming scrim (full-screen, dark, blurred) rather than
-/// a separate sibling behind a separately-positioned card: this layout model
-/// has no absolute/overlay positioning for a container's children (each
-/// container flow-stacks its active children, non-overlapping - a sibling
-/// "Scrim" and "Card" would have ended up stacked one above the other instead
-/// of overlapping), only `set_child_anchor(...)` to say where a child sits
-/// within its parent's leftover space. With one non-Grow, fixed-size child and
-/// Center/Center anchoring, that child just IS centered - no separate overlay
-/// mechanism needed.
-pub fn build(app: &mut App) -> UiNode {
-    UiNode::container()
-        .set_size(SizeValue::Grow, SizeValue::Grow)
-        .set_padding(0.0)
-        .set_background_color(UiColor::Rgba(0, 0, 0, 204))
-        .set_child_anchor(Anchor::Center, Anchor::Center)
-        .set_child("Card",
-            card()
-                .set_size(SizeValue::Pixels(480.0), SizeValue::Fit)
-                // Same dark-glass language as the Settings backdrop (see
-                // main_menu::ui's SETTINGS_BACKDROP/SETTINGS_BLUR own doc
-                // comments for why alpha has to be this high for the blur to
-                // actually read as darkening rather than washing out toward
-                // whatever's behind it, and why the blur radius alone doesn't
-                // control that).
-                .set_background_color(UiColor::Rgba(0, 0, 0, 225))
-                .set_background_blur(32.0)
-                .set_border_color(UiColor::Rgba(255, 255, 255, 45))
-                .set_border_width(1.0)
-                .set_orientation(Orientation::Vertical)
-                .set_child_anchor(Anchor::Start, Anchor::Center)
-                .set_gap(15.0)
-                .set_child("Title", label("Action").set_size(SizeValue::Grow, SizeValue::Fit).set_align(glyphon::cosmic_text::Align::Center).set_font_size(22.0).set_text_color(UiColor::WHITE))
-                .set_child("Bind", keycap_style(
-                    button(CLICK_TO_BIND, |ui, app| start_capture(ui, app))
-                        .set_size(SizeValue::Grow, SizeValue::Fit)
-                ))
-                // Below Bind, right-aligned (Anchor::End on the horizontal
-                // axis - the row itself is Grow-width, so End pushes the
-                // group of buttons to the card's own right edge instead of
-                // sitting flush against the left one).
-                .set_child("Actions",
-                    UiNode::container()
-                        .set_orientation(Orientation::Horizontal)
-                        .set_background_color(UiColor::TRANSPARENT)
-                        .set_size(SizeValue::Grow, SizeValue::Fit)
-                        .set_child_anchor(Anchor::End, Anchor::Center)
-                        .set_gap(10.0)
-                        .set_child("Delete", keycap_style(button("Delete Bind", |ui, app| delete_current(ui, app))).active(false))
-                        .set_child("Cancel", keycap_style(button("Cancel", |ui, app| close(ui, app))))
-                        // Inactive until a binding's actually been captured (see
-                        // `update`) - nothing to write back before then, see this
-                        // module's own doc comment on why Save/staging exists at all.
-                        .set_child("Save", keycap_style(button("Save", |ui, app| save_current(ui, app))).active(false))
-                )
-        )
-        .active(false)
+/// Builds the dialog once - call from main_menu::ui::build and add the result
+/// as a top-level Layer child (inactive by default, see open()/close()). The
+/// dimmed, blurred backdrop and the card in the middle are the engine's
+/// `modal`; this only supplies what goes inside it.
+pub fn build(_app: &mut App) -> UiNode {
+    let content = UiNode::container()
+        .set_orientation(Orientation::Vertical)
+        .set_background_color(Color::TRANSPARENT)
+        .set_size(SizeValue::Pixels(CONTENT_WIDTH), SizeValue::Fit)
+        .set_child_anchor(Anchor::Start, Anchor::Center)
+        .set_gap(15.0)
+        .set_child("Title", label("Action").set_size(SizeValue::Grow, SizeValue::Fit).set_align(glyphon::cosmic_text::Align::Center).set_font_size(22.0).set_text_color(Color::WHITE))
+        .set_child("Bind", keycap_style(
+            button(CLICK_TO_BIND, |ui, app| start_capture(ui, app))
+                .set_size(SizeValue::Grow, SizeValue::Fit)
+        ))
+        // Below Bind, right-aligned
+        .set_child("Actions",
+            UiNode::container()
+                .set_orientation(Orientation::Horizontal)
+                .set_background_color(Color::TRANSPARENT)
+                .set_size(SizeValue::Grow, SizeValue::Fit)
+                .set_child_anchor(Anchor::End, Anchor::Center)
+                .set_gap(10.0)
+                .set_child("Delete", keycap_style(button("Delete Bind", |ui, app| delete_current(ui, app))).active(false))
+                .set_child("Cancel", keycap_style(button("Cancel", |ui, app| close(ui, app))))
+                // Inactive until a binding's actually been captured (see
+                // `update`) - nothing to write back before then, see this
+                // module's own doc comment on why Save/staging exists at all.
+                .set_child("Save", keycap_style(button("Save", |ui, app| save_current(ui, app))).active(false))
+        );
+
+    let style = ModalStyle::default()
+        .backdrop(Color::Rgba(0, 0, 0, 204))
+        .card(
+            CardStyle::default()
+                .background(Color::Rgba(10, 10, 12, 240))
+                .border(Color::Rgba(255, 255, 255, 45), 1.0)
+                .corner_radius(12.0)
+                .padding(22.0)
+                .gap(15.0),
+        );
+    modal(content, &style).active(false)
 }

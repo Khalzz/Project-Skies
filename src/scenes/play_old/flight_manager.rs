@@ -20,13 +20,13 @@ use crate::scenes::play_old::map::{AircraftPlacement, Coalition, MapSpec};
 use crate::scenes::play_old::weapon::countermeasures::CountermeasureSet;
 use crate::scenes::play_old::weapon::weapon_spec::WeaponSpec;
 use crate::ui::label;
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::prelude::DoubleSidedMeshes;
 use pankarta_software::prelude::UiLayer;
 use pankarta_software::scene_manager::node::properties::{Model, Parent, Space, Transform3D};
 use pankarta_software::scene_manager::node::Node;
 use pankarta_software::scene_manager::scene::Scene;
-use pankarta_software::ui::color::UiColor;
+use pankarta_software::common::color::Color;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::SizeValue;
 use std::collections::{BTreeMap, BTreeSet};
@@ -943,7 +943,7 @@ impl flight_manager {
     /// the camera, while `hidden` (the flight HUD is), or when the "Show
     /// aircraft names" setting is off. The caller marks the UI changed.
     pub fn update_name_tags(&self, scene: &mut Scene, app: &mut App, hidden: bool) {
-        let show = !hidden && GAME_SETTINGS.lock().unwrap().show_aircraft_names;
+        let show = !hidden && GAME_SETTINGS.lock().unwrap().show_unit_indicator;
         let (width, height) = (app.window.size.width, app.window.size.height);
         for node_id in self.spawned.keys() {
             let screen_position = if show && *node_id != self.player_id {
@@ -955,9 +955,7 @@ impl flight_manager {
                         )
                     })
                     .and_then(|anchor| {
-                        app.renderer.camera_resources.world_to_screen(
-                            scene.cameras.active(),
-                            anchor,
+                        scene.cameras.active().world_to_screen(anchor,
                             width,
                             height,
                         )
@@ -973,13 +971,8 @@ impl flight_manager {
                 continue;
             };
             tag.set_active(true);
-            tag.transform.x = screen_position.x as f32 - tag.transform.width / 2.0;
             // Its bottom edge on the anchor point.
-            tag.transform.y = screen_position.y as f32 - tag.transform.height;
-            tag.transform.rect.left = tag.transform.x;
-            tag.transform.rect.top = tag.transform.y;
-            tag.transform.rect.right = tag.transform.x + tag.transform.width;
-            tag.transform.rect.bottom = tag.transform.y + tag.transform.height;
+            tag.move_to(screen_position.x as f32 - tag.width() / 2.0, screen_position.y as f32 - tag.height());
         }
     }
 }
@@ -1023,8 +1016,8 @@ pub fn loadout_problems(placement: &AircraftPlacement, spec: &AircraftSpec) -> V
         .collect()
 }
 
-fn coalition_color(coalition: &Coalition) -> UiColor {
-    UiColor::Rgb(coalition.color.0, coalition.color.1, coalition.color.2)
+fn coalition_color(coalition: &Coalition) -> Color {
+    Color::Rgb(coalition.color.0, coalition.color.1, coalition.color.2)
 }
 
 #[cfg(test)]

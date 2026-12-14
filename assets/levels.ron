@@ -1,8 +1,7 @@
 // Which levels show up in the Play screen's list, and in what order - see
 // main_menu::ui's play_select_ui/show_level, the only reader. `scene` must
-// match a name registered via SceneManager::create_scene in main.rs (today
-// just "playing", which loads assets/scenes/test_chamber - see play::scene::
-// GameLogic::new); `id` is this list's own stable key (UI node paths,
+// match a name registered via SceneManager::create_scene in main.rs ("play",
+// or the old "playing", which loads assets/scenes/test_chamber); `id` is this list's own stable key (UI node paths,
 // SELECTED_LEVEL) and doesn't have to match `scene`.
 //
 // mission_title/location/mission_date are separate from name/description
@@ -16,7 +15,7 @@
         id: "test_chamber",
         name: "Test Chamber",
         description: "This level is a testing place, where the player could fly freely, this is set mainly to test mechanics.",
-        scene: "playing",
+        scene: "play",
         mission_title: "Test Chamber",
         location: "Unknown island",
         mission_date: "0100 hrs. 02 April 2022",

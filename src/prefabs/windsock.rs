@@ -5,7 +5,7 @@
 
 use nalgebra::{UnitQuaternion, UnitVector3, Vector3};
 use pankarta_software::prelude::*;
-use pankarta_software::rendering::gizmos::Icon;
+use pankarta_software::gizmos::Icon;
 
 use crate::prefabs::world::atmosphere::Atmosphere;
 
@@ -27,7 +27,7 @@ pub struct Windsock {
 
 pub fn windsock(id: &str, position: Vector3<f32>) -> Node {
     let pole = Mesh::cylinder_shape(0.06, POLE_HEIGHT, 8)
-        .material(Material::standard().color(UiColor::Rgb(170, 170, 170)))
+        .material(Material::standard().color(Color::Rgb(170, 170, 170)))
         .transform(Transform3D {
             position: Vector3::y() * (POLE_HEIGHT / 2.0),
             ..Default::default()
@@ -54,6 +54,7 @@ pub fn windsock(id: &str, position: Vector3<f32>) -> Node {
 
 impl Behavior for Windsock {
     fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App) {
+        let _timed = pankarta_software::core::tooling::profile::scope("windsock update");
         let Some(mut transform) = node.get_property::<Transform3D>().copied() else {
             return;
         };

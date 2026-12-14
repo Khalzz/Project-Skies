@@ -1,0 +1,379 @@
+/*
+    The weapons system (the stores management and fire control): the weapon picked, the seeker and its lock,
+    the trigger - the old play scene's (scenes::play_old::armament), moved onto the aircraft.
+
+    - The master mode first: NAV (no weapons), A-A (master_mode_aa, 1) or A-G (master_mode_ag, 2) - the same
+      key again goes back to NAV. Entering A-A picks the first air-to-air weapon on the hardpoints.
+    - In A-A there are two pages: the radar one and the dogfight one (DGFT). The weapon picks it - the gun is
+      dogfight, a missile radar - and dogfight_switch flips it until another weapon's picked.
+      Dogfight is the gun and the short-range missile together: whichever is picked, the lock keys and fire_weapon
+      work the heat seeker (while there's one on board), and fire_gun the gun.
+    - next_weapon: in A-A, the next kind of air-to-air weapon on the hardpoints, then the gun, round to the first.
+      With no missiles left it's the gun. In A-G: the
+      bombs, then the gun (strafing) - aimed with the HUD's CCIP pipper, no lock.
+    - The gun selected, the lock keys work the same with the radar's air combat modes instead of a seeker
+      (`gun_radar`): a tap locks what's on the nose (boresight), held it's the vertical scan. With a lock the HUD
+      marks in the funnel where to put it (see gunsight).
+    - toggle_lock: a tap locks the seeker on what's where it rests (the nose) - again lets it go. Held past
+      VERTICAL_SCAN_HOLD it's the vertical lock while it stays held: the first aircraft through the strip over
+      the nose is locked.
+    - fire_weapon: held for the weapon's `hold_to_launch`, the next one goes - from the other side than the
+      last, outboard first - at whatever the seeker's locked on (or what's in the diamond, or nothing).
+
+    `cue` is what the HUD shows of it (see hud::WeaponSymbols).
+*/
+
+use std::sync::Arc;
+
+use nalgebra::Vector3;
+
+use crate::prefabs::aircraft::avionics::fire_control::{self, Contact, FireControl, OwnShip, MIN_RANGE};
+use crate::prefabs::loadout::Loadout;
+use crate::prefabs::stores::weapon::{Guidance, Seeker};
+use crate::prefabs::stores::{StoreCategory, StoreSpec};
+
+const VERTICAL_SCAN_HOLD: f32 = 0.5; // s
+pub const GUN: &str = "GUN"; // the gun's entry among the A-A weapons
+// The radar's air combat modes the gun locks with: how far out (m), and how far off the nose it can follow (deg)
+const GUN_LOCK_RANGE: f32 = 3_000.0;
+const GUN_LOCK_GIMBAL: f32 = 60.0;
+// The gun's range scale: shortest and longest range it's worth shooting at (m)
+pub const GUN_MIN_RANGE: f32 = 150.0;
+pub const GUN_MAX_RANGE: f32 = 1_200.0;
+
+// The radar in its air combat modes, as a seeker the fire control can lock with
+fn gun_radar() -> Guidance {
+    Guidance {
+        seeker: Seeker::ActiveRadar,
+        lock_range: GUN_LOCK_RANGE,
+        gimbal_limit_deg: GUN_LOCK_GIMBAL,
+        navigation_constant: 0.0,
+        guidance_delay: 0.0,
+        flare_resistance: 1.0,
+    }
+}
+const SHOOT_FLASH_RATE: f32 = 4.0; // the lock box flashes this many times a second while in range
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MasterMode {
+    #[default]
+    Nav,
+    AirToAir,
+    AirToGround,
+}
+
+// The keys this frame
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WeaponInput {
+    pub air_to_air: bool,
+    pub air_to_ground: bool,
+    pub next_weapon: bool,
+    pub lock_held: bool,
+    pub fire_held: bool,
+    pub dogfight_switch: bool,
+}
+
+// A weapon to let go of: from which hardpoint, at what
+pub struct Launch {
+    pub hardpoint: String,
+    pub store: Arc<StoreSpec>,
+    pub target: Option<String>,
+}
+
+// What the seeker shows on the HUD
+#[derive(Clone, Debug)]
+pub enum SeekerCue {
+    Diamond { direction: Vector3<f32> }, // where it rests, unlocked: a world direction
+    Locked { target: String, flash_off: bool },
+}
+
+// The range scale with a lock (m)
+#[derive(Clone, Copy, Debug)]
+pub struct RangeCue {
+    pub range: f32,
+    pub min_range: f32,
+    pub max_range: f32,
+    pub scale_top: f32,
+    pub in_range: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct WeaponCue {
+    pub status: String,
+    pub seeker: Option<SeekerCue>,
+    pub range: Option<RangeCue>,
+}
+
+pub struct Weapons {
+    pub mode: MasterMode,
+    pub fire_control: FireControl,
+    pub selected: Option<String>, // a store id, in A-A; None: nothing to fire
+    dogfight_override: Option<bool>, // the page switched by hand; None: the weapon's own
+    launch_hold: f32,
+    launch_hold_weapon: Option<String>,
+    launch_spent: bool,
+    lock_held: f32,
+    lock_hold_used: bool,
+    vertical_scan: bool,
+    last_fired_side: f32,
+    clock: f32,
+    seeker: Option<Guidance>, // the selected weapon's seeker, as of the last update
+    pub cue: WeaponCue,
+}
+
+impl Weapons {
+    pub fn new() -> Weapons {
+        Weapons {
+            mode: MasterMode::Nav,
+            fire_control: FireControl::new(),
+            selected: None,
+            dogfight_override: None,
+            launch_hold: 0.0,
+            launch_hold_weapon: None,
+            launch_spent: false,
+            lock_held: 0.0,
+            lock_hold_used: false,
+            vertical_scan: false,
+            last_fired_side: 0.0,
+            clock: 0.0,
+            seeker: None,
+            cue: WeaponCue { status: "WPN OFF".to_string(), ..Default::default() },
+        }
+    }
+
+    pub fn vertical_scan(&self) -> bool {
+        self.vertical_scan
+    }
+
+    // The gun's the weapon picked (in A-A)
+    pub fn gun_selected(&self) -> bool {
+        self.mode == MasterMode::AirToAir && self.selected.as_deref() == Some(GUN)
+    }
+
+    // The A-A page: dogfight, or else radar
+    pub fn dogfight(&self) -> bool {
+        self.mode == MasterMode::AirToAir && self.dogfight_override.unwrap_or(self.gun_selected())
+    }
+
+    // The selected weapon's seeker (a guided missile's), None without one - the helmet display cues it
+    pub fn seeker(&self) -> Option<&Guidance> {
+        self.seeker.as_ref()
+    }
+
+    /*
+        One frame. `own`: the jet (its rotation's +Z its nose - see fire_control::OwnShip), `contacts`: every
+        other aircraft, `loadout`: what's hung on it, `alive`: it can fight (a player flying it). What to launch,
+        if the trigger let one go.
+    */
+    pub fn update(
+        &mut self,
+        input: WeaponInput,
+        own: &OwnShip,
+        contacts: &[Contact],
+        loadout: &Loadout,
+        has_gun: bool,
+        alive: bool,
+        dt: f32,
+    ) -> Option<Launch> {
+        self.clock += dt;
+
+        // The master mode: the same key again is back to NAV; leaving A-A lets the weapon and its lock go
+        if alive && (input.air_to_air || input.air_to_ground) {
+            let wanted = if input.air_to_air { MasterMode::AirToAir } else { MasterMode::AirToGround };
+            self.mode = if self.mode == wanted { MasterMode::Nav } else { wanted };
+            self.selected = None;
+            self.dogfight_override = None;
+            self.fire_control.drop_locks();
+        }
+        let kinds = match self.mode {
+            MasterMode::AirToAir => loadout.kinds(|store| store.category.is_weapon() && store.has_tag("air-to-air")),
+            MasterMode::AirToGround => loadout.kinds(|store| store.category == StoreCategory::Bomb),
+            MasterMode::Nav => Vec::new(),
+        };
+
+        // What can be picked: the missiles, then the gun
+        let mut entries: Vec<String> = kinds.iter().map(|(kind, _)| kind.id.clone()).collect();
+        if has_gun && self.mode != MasterMode::Nav {
+            entries.push(GUN.to_string());
+        }
+        // The last one of a kind fired (or just entering A-A): the first one left; the key: the next one, round
+        if self.selected.as_ref().is_none_or(|selected| !entries.contains(selected)) {
+            self.selected = entries.first().cloned();
+            self.fire_control.drop_locks();
+        }
+        if alive && input.next_weapon && !entries.is_empty() {
+            let current = self.selected.as_ref().and_then(|selected| entries.iter().position(|entry| entry == selected));
+            let next = current.map_or(0, |index| (index + 1) % entries.len());
+            self.selected = entries.get(next).cloned();
+            self.dogfight_override = None;
+            self.fire_control.drop_locks();
+        }
+        // The gun in A-A: the radar locks for it. In A-G (strafing) there's only the pipper
+        if alive && input.dogfight_switch && self.mode == MasterMode::AirToAir {
+            self.dogfight_override = Some(!self.dogfight());
+        }
+        let gun = self.gun_selected();
+        let strafing = self.mode == MasterMode::AirToGround && self.selected.as_deref() == Some(GUN);
+        let picked = self.selected.as_ref().and_then(|selected| kinds.iter().find(|(kind, _)| kind.id == *selected));
+        // In dogfight the heat seeker's up beside the gun, whichever of the two is picked
+        let heat_seeking = |(store, _): &&(Arc<StoreSpec>, _)| {
+            store.weapon.as_ref().is_some_and(|weapon| weapon.guidance.seeker == Seeker::InfraRed)
+        };
+        let selected = if self.dogfight() {
+            picked.filter(heat_seeking).or_else(|| kinds.iter().find(heat_seeking)).or(picked)
+        } else {
+            picked
+        }
+        .cloned();
+        // The gun with nothing beside it: the radar locks for it
+        let gun_only = gun && selected.is_none();
+
+        self.cue = WeaponCue::default();
+        self.seeker = None;
+        if !alive {
+            self.fire_control.drop_locks();
+            self.vertical_scan = false;
+            return None;
+        }
+
+        // What the selected weapon's seeker looks with - a guided missile's, or for the gun the radar's
+        let missile_seeker = selected
+            .as_ref()
+            .and_then(|(store, _)| store.weapon.as_ref().filter(|_| store.category == StoreCategory::Missile))
+            .filter(|weapon| weapon.guidance.seeker != Seeker::None)
+            .map(|weapon| weapon.guidance.clone());
+        self.seeker = missile_seeker.clone();
+        let seeker = if gun_only { Some(gun_radar()) } else { missile_seeker };
+
+        // The lock key: a tap acts when it's let go, a hold is the vertical lock
+        if input.lock_held {
+            self.lock_held += dt;
+            if !self.lock_hold_used && self.lock_held >= VERTICAL_SCAN_HOLD && seeker.is_some() {
+                self.lock_hold_used = true;
+                self.fire_control.drop_locks();
+                self.vertical_scan = true;
+            }
+        } else {
+            if self.lock_held > 0.0 && !self.lock_hold_used {
+                if self.fire_control.seeker_target.is_some() {
+                    self.fire_control.drop_locks();
+                } else if let Some(seeker) = &seeker {
+                    self.fire_control.lock(own, contacts, seeker);
+                }
+            }
+            self.vertical_scan = false;
+            self.lock_held = 0.0;
+            self.lock_hold_used = false;
+        }
+        match &seeker {
+            Some(seeker) if self.vertical_scan => {
+                if let Some(name) = fire_control::in_vertical_scan(own, contacts, seeker) {
+                    self.fire_control.seeker_target = Some(name);
+                    self.vertical_scan = false;
+                }
+            }
+            _ => self.vertical_scan = false,
+        }
+        self.fire_control.update(own, contacts, seeker.as_ref(), dt);
+
+        let locked = self.fire_control.locked(contacts, own).map(str::to_owned);
+        let locked_contact = locked.as_ref().and_then(|name| contacts.iter().find(|contact| contact.name == *name));
+        let lock_range = seeker.as_ref().map_or(0.0, |seeker| seeker.lock_range);
+        let range_to = |contact: &Contact| (contact.position - own.position).magnitude();
+        let shoot = locked_contact.is_some_and(|contact| match gun_only {
+            true => (GUN_MIN_RANGE..=GUN_MAX_RANGE).contains(&range_to(contact)),
+            false => fire_control::in_range(own, contact, lock_range),
+        });
+        self.cue.range = locked_contact.map(|contact| RangeCue {
+            range: range_to(contact),
+            min_range: if gun_only { GUN_MIN_RANGE } else { MIN_RANGE },
+            max_range: if gun_only { GUN_MAX_RANGE } else { fire_control::max_range(own, contact, lock_range) },
+            scale_top: lock_range,
+            in_range: shoot,
+        });
+
+        // The trigger: held for `hold_to_launch`, one launch a press; let go early, nothing
+        let selected_id = selected.as_ref().map(|(store, _)| store.id.clone());
+        if !input.fire_held || self.launch_hold_weapon != selected_id {
+            self.launch_hold = 0.0;
+            self.launch_spent = false;
+            self.launch_hold_weapon = if input.fire_held { selected_id.clone() } else { None };
+        } else if !self.launch_spent {
+            self.launch_hold += dt;
+        }
+        let hold_for = selected
+            .as_ref()
+            .and_then(|(store, _)| store.weapon.as_ref())
+            .map_or(0.0, |weapon| weapon.hold_to_launch);
+        let mut launch = None;
+        if input.fire_held && !self.launch_spent && self.launch_hold >= hold_for {
+            self.launch_spent = true;
+            match &selected {
+                Some((store, _)) if store.category == StoreCategory::Missile => {
+                    launch = self.next_hardpoint(loadout, &store.id).map(|(hardpoint, side)| {
+                        self.last_fired_side = side;
+                        // Its lock - or, without one, whatever its seeker sees in the diamond coming off the rail
+                        let target = locked.clone().or_else(|| {
+                            seeker.as_ref().and_then(|seeker| {
+                                fire_control::in_seeker_view(own, contacts, seeker, self.fire_control.rest_direction(own, seeker))
+                            })
+                        });
+                        Launch { hardpoint, store: store.clone(), target }
+                    });
+                }
+                Some((store, _)) if store.category == StoreCategory::Bomb => {
+                    launch = self.next_hardpoint(loadout, &store.id).map(|(hardpoint, side)| {
+                        self.last_fired_side = side;
+                        Launch { hardpoint, store: store.clone(), target: None }
+                    });
+                }
+                Some(_) => {}
+                None => {}
+            }
+        }
+
+        self.cue.status = match &selected {
+            Some((store, count)) if self.mode == MasterMode::AirToGround => format!("{} x{count}", store.label),
+            // The HUD shows the page's name, and the gun's rounds, on their own
+            None if strafing => String::new(),
+            Some((store, count)) => {
+                let state = if locked.is_some() { "LOCK" } else { "" };
+                format!("{} x{count}  {state}", store.label).trim_end().to_string()
+            }
+            None if gun_only => String::new(),
+            None => match self.mode {
+                MasterMode::AirToAir => "NO WPN".to_string(),
+                MasterMode::AirToGround | MasterMode::Nav => String::new(),
+            },
+        };
+        if let Some(seeker) = &seeker {
+            self.cue.seeker = match &self.fire_control.seeker_target {
+                // The gun's lock box doesn't flash
+                Some(target) => Some(SeekerCue::Locked {
+                    target: target.clone(),
+                    flash_off: !gun_only && shoot && (self.clock * SHOOT_FLASH_RATE).fract() > 0.5,
+                }),
+                // Where it rests: the nose, or where the helmet cues it - a missile's seeker only
+                None if gun_only => None,
+                None => Some(SeekerCue::Diamond { direction: self.fire_control.rest_direction(own, seeker) }),
+            };
+        }
+        launch
+    }
+
+    // The next hardpoint carrying `store`: the other side from the last one fired, outboard first
+    pub fn next_hardpoint(&self, loadout: &Loadout, store: &str) -> Option<(String, f32)> {
+        let ready: Vec<(String, Vector3<f32>)> = loadout
+            .mounted()
+            .filter(|(_, mounted)| mounted.id == store)
+            .map(|(hardpoint, _)| (hardpoint.name.clone(), hardpoint.position))
+            .collect();
+        let outboard = |a: &&(String, Vector3<f32>), b: &&(String, Vector3<f32>)| a.1.x.abs().total_cmp(&b.1.x.abs());
+        ready
+            .iter()
+            .filter(|(_, position)| position.x.signum() != self.last_fired_side)
+            .max_by(outboard)
+            .or_else(|| ready.iter().max_by(outboard))
+            .map(|(name, position)| (name.clone(), position.x.signum()))
+    }
+}

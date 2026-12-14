@@ -19,10 +19,10 @@ pub struct Splash {
 
 impl Splash {
     pub fn new(scene: &mut Scene, app: &mut App) -> Self {
-        app.renderer
-            .set_environment(Environment::Color(UiColor::Rgb(0, 0, 0)));
+        app.environment
+            .set_sky(Sky::Color(Color::Rgb(0, 0, 0)));
         let text = UiNode::label(TEXT, Some(600.0), Some(60.0))
-            .set_text_color(UiColor::WHITE)
+            .set_text_color(Color::WHITE)
             .set_align(Align::Center)
             .set_font_size(24.0)
             .set_position(PositionValue::Center(0.0), PositionValue::Center(0.0));

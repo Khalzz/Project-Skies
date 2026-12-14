@@ -1,7 +1,7 @@
 use std::{collections::HashMap, time::Duration};
 use serde::Deserialize;
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use crate::ext::ui_layers::GameUi;
 use crate::ext::subtitles::{Subtitle, SubtitleData};
 use super::animation_tracks::{self, UiTrack};

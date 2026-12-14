@@ -4,7 +4,6 @@ use std::{
 };
 
 use pankarta_software::prelude::*;
-use pankarta_software::ui::ui_node::UiNodeContent;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -40,12 +39,14 @@ impl Subtitle {
         };
 
         let Some(node) = layer.get_mut("") else { return };
-        let UiNodeContent::Text(_) = &node.content else { return };
+        if node.as_label().is_none() {
+            return;
+        }
 
         if visible {
-            node.update_style(|s| s.set_text_color(UiColor::WHITE).set_background_color(UiColor::Rgba(0, 0, 0, 179)));
+            node.update_style(|s| s.set_text_color(Color::WHITE).set_background_color(Color::Rgba(0, 0, 0, 179)));
         } else {
-            node.update_style(|s| s.set_text_color(UiColor::Rgba(255, 255, 255, 0)).set_background_color(UiColor::TRANSPARENT));
+            node.update_style(|s| s.set_text_color(Color::Rgba(255, 255, 255, 0)).set_background_color(Color::TRANSPARENT));
         }
     }
 
@@ -53,16 +54,15 @@ impl Subtitle {
         self.duration = duration_ms as f32 / 1000.0;
 
         let Some(node) = layer.get_mut("") else { return };
-        let UiNodeContent::Text(label) = &mut node.content else { return };
+        let Some(label) = node.as_label_mut() else { return };
 
         label.set_text(text);
 
         let text_width = label.get_text_width().width;
         let padded_width = text_width + 20.0;
-        node.transform.width = padded_width;
-        node.transform.x = (screen_width / 2.0) - (padded_width / 2.0);
-        node.transform.rect.left = node.transform.x;
-        node.transform.rect.right = node.transform.x + padded_width;
+        node.set_width(padded_width);
+        let (_, y) = node.position();
+        node.move_to((screen_width / 2.0) - (padded_width / 2.0), y);
 
         self.show_time = Some(Instant::now());
     }

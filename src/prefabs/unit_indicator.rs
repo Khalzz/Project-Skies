@@ -1,0 +1,172 @@
+/*
+    The unit indicator (the "Unit indicator" setting): over every aircraft in the air but the player's own and the one
+    the camera follows: a small triangle in its team's color pointing down at it, and over that how far it is from
+    the player, white on a dark box so it reads against any sky, sea or ground - no names. A node of its own, put up
+    once with the scene and placed by `update` every frame, once the camera's placed.
+*/
+
+use glyphon::cosmic_text::Align;
+use nalgebra::Vector3;
+use pankarta_software::prelude::*;
+use pankarta_software::scene_manager::node::properties::{CameraLens, Transform3D};
+use pankarta_software::common::fonts::text_width;
+use pankarta_software::ui::ui_transform::{PositionValue, SizeValue};
+
+use crate::ext::ui_layers;
+use crate::game_settings::GAME_SETTINGS;
+use crate::prefabs::aircraft::aircraft::Aircraft;
+use crate::prefabs::camera::camera::Camera;
+use crate::scenes::play::battleground::battleground::Player;
+use crate::scenes::play::battleground::battleground::Coalition;
+use crate::ui::{label, HUD_FONT};
+
+const UNIT_INDICATOR: &str = "unit_indicator";
+
+const TAGS: usize = 24; // the most shown at once: the nearest
+const HEIGHT_METERS: f32 = 6.0; // over the aircraft's middle, straight up in the world
+const MARKER: &str = "\u{25BC}"; // the triangle
+const MARKER_SIZE: f32 = 11.0; // its font size
+const MARKER_HEIGHT: f32 = 16.0; // px, its box
+const FONT_SIZE: f32 = 12.0; // the distance's
+const BOX_HEIGHT: f32 = 16.0;
+const BOX_PADDING: f32 = 4.0; // px either side of the distance
+const DISTANCE_COLOR: Color = Color::Rgb(255, 255, 255);
+
+struct Tag {
+    distance: String,
+    team: Color,
+    at: (f32, f32), // px: the triangle's bottom middle
+    range: f32,     // m
+}
+
+// The node: put it up once with the scene
+pub fn node() -> Node {
+    let piece = |size: f32, height: f32| {
+        label("")
+            .set_size(SizeValue::Pixels(100.0), SizeValue::Pixels(height))
+            .set_position(PositionValue::Start(0.0), PositionValue::Start(0.0))
+            .set_font(HUD_FONT)
+            .set_font_size(size)
+            .set_background_color(Color::TRANSPARENT)
+            .set_align(Align::Left)
+            .active(false)
+    };
+    let mut root = ui_layers::screen_root();
+    for tag in 0..TAGS {
+        root = root.set_child(key(tag, "marker"), piece(MARKER_SIZE, MARKER_HEIGHT));
+        let distance = piece(FONT_SIZE, BOX_HEIGHT)
+            .set_text_color(DISTANCE_COLOR)
+            .set_background_color(Color::Rgba(0, 0, 0, 170))
+            .set_corner_radius(3.0)
+            .set_align(Align::Center);
+        root = root.set_child(key(tag, "distance"), distance);
+    }
+    let mut layer = UiLayer::new(root);
+    layer.set_z_index(ui_layers::ON_BOTTOM);
+    Node::new(UNIT_INDICATOR).with_property(layer)
+}
+
+fn key(tag: usize, piece: &str) -> String {
+    format!("tag_{tag}_{piece}")
+}
+
+fn team_color(coalition: Option<&Coalition>) -> Color {
+    match coalition {
+        Some(Coalition::Blue) => Color::Rgb(60, 140, 255),
+        Some(Coalition::Red) => Color::Rgb(255, 60, 50),
+        Some(Coalition::White) => Color::Rgb(255, 255, 255),
+        None => Color::Rgb(160, 160, 160),
+    }
+}
+
+fn distance(meters: f32) -> String {
+    if meters < 1_000.0 {
+        format!("{:.0} m", (meters / 10.0).round() * 10.0)
+    } else {
+        format!("{:.1} km", meters / 1_000.0)
+    }
+}
+
+// Every aircraft in the air that's on screen, as its tag; none while the setting's off
+fn tags(scene: &Scene, width: f32, height: f32) -> Vec<Tag> {
+    if !GAME_SETTINGS.lock().unwrap().show_unit_indicator {
+        return vec![];
+    }
+    let Some(camera) = scene.get_node("Camera") else { return vec![] };
+    let (Some(lens), Some(eye), Some(view)) =
+        (camera.get_property::<CameraLens>(), camera.get_property::<Transform3D>(), camera.get_behavior::<Camera>())
+    else {
+        return vec![];
+    };
+    let followed = view.following();
+    let player = scene
+        .content
+        .nodes
+        .iter()
+        .find(|node| node.get_property::<Player>().is_some())
+        .and_then(|node| node.get_property::<Transform3D>())
+        .map_or(eye.position, |transform| transform.position);
+    let focal = 1.0 / (lens.fovy.to_radians() / 2.0).tan();
+
+    let mut tags: Vec<Tag> = scene
+        .content
+        .nodes
+        .iter()
+        .filter(|node| node.get_property::<Player>().is_none() && Some(node.id.as_str()) != followed)
+        .filter_map(|node| {
+            let aircraft = node.get_behavior::<Aircraft>()?;
+            if aircraft.sensors.weight_on_wheels || aircraft.damage.wrecked() {
+                return None;
+            }
+            let position = node.get_property::<Transform3D>()?.position;
+            let seen = eye.rotation.inverse() * (position + Vector3::y() * HEIGHT_METERS - eye.position);
+            if seen.z > -1.0 {
+                return None;
+            }
+            let x = (seen.x / -seen.z * focal * height / width + 1.0) / 2.0 * width;
+            let y = (1.0 - seen.y / -seen.z * focal) / 2.0 * height;
+            if !(0.0..=width).contains(&x) || !(0.0..=height).contains(&y) {
+                return None;
+            }
+            let team = team_color(node.get_property::<Coalition>());
+            let range = (position - player).norm();
+            Some(Tag { distance: distance(range), team, at: (x, y), range })
+        })
+        .collect();
+    tags.sort_by(|a, b| a.range.total_cmp(&b.range));
+    tags.truncate(TAGS);
+    tags
+}
+
+// Places the tags; `hidden`: none, whatever the setting (the pause menu's up)
+pub fn update(scene: &mut Scene, app: &mut App, hidden: bool) {
+    let (width, height) = (app.window.size.width as f32, app.window.size.height as f32);
+    let tags = if hidden { vec![] } else { tags(scene, width, height) };
+    let Some(layer) = scene.get_node_mut(UNIT_INDICATOR).and_then(|node| node.get_property_mut::<UiLayer>()) else {
+        return;
+    };
+    for index in 0..TAGS {
+        let tag = tags.get(index);
+        // Each piece centered over the point, its bottom `over` px above it
+        let mut show = |piece: &str, text: &str, color: Option<Color>, size: f32, height: f32, over: f32, padding: f32| {
+            let Some(node) = layer.get_mut(&key(index, piece)) else { return };
+            let Some(tag) = tag else {
+                node.set_active(false);
+                return;
+            };
+            node.set_active(true);
+            // A pixel spare, so nothing's clipped by rounding
+            let width = text_width(text, size, HUD_FONT) + 2.0 * padding + 1.0;
+            ui_layers::place(node, tag.at.0 - width / 2.0, tag.at.1 - over - height, width, height);
+            if let Some(color) = color {
+                node.update_style(|style| style.set_text_color(color));
+            }
+            if let Some(label) = node.as_label_mut() {
+                label.set_text(text);
+            }
+        };
+        show("marker", MARKER, tag.map(|tag| tag.team), MARKER_SIZE, MARKER_HEIGHT, 0.0, 0.0);
+        let text = tag.map_or("", |tag| tag.distance.as_str());
+        show("distance", text, None, FONT_SIZE, BOX_HEIGHT, MARKER_HEIGHT, BOX_PADDING);
+    }
+}

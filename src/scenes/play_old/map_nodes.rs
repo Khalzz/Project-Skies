@@ -4,7 +4,7 @@
 
 use nalgebra::Vector3;
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::scene_manager::node::Node;
 use pankarta_software::scene_manager::node::properties::{CameraLens, LookAt, Parent, Space, Transform3D};
 use pankarta_software::scene_manager::scene::Scene;

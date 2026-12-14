@@ -4,10 +4,10 @@
 //! scene's business (see Play::collect_pilot_kills).
 
 use glyphon::cosmic_text::Align;
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::prelude::Scene;
-use pankarta_software::ui::color::UiColor;
-use pankarta_software::ui::components::label::text_width;
+use pankarta_software::common::color::Color;
+use pankarta_software::common::fonts::text_width;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{PositionValue, SizeValue};
 
@@ -38,7 +38,7 @@ const MARGIN: f32 = 16.0;
 /// One line: its pieces of text, each with its color and how wide it is
 /// (px), and how long it has left.
 struct Line {
-    pieces: [(String, UiColor, f32); KILL_FEED_PIECES],
+    pieces: [(String, Color, f32); KILL_FEED_PIECES],
     seconds_left: f32,
 }
 
@@ -77,7 +77,7 @@ pub(super) fn spawn(scene: &mut Scene, app: &mut App) {
 fn build_box() -> UiNode {
     label("")
         .set_size(SizeValue::Pixels(KILL_FEED_PIECE_MAX_WIDTH), SizeValue::Pixels(KILL_FEED_ROW_HEIGHT))
-        .set_background_color(UiColor::Rgba(0, 0, 0, 150))
+        .set_background_color(Color::Rgba(0, 0, 0, 150))
         .set_corner_radius(4.0)
         .active(false)
 }
@@ -89,8 +89,8 @@ fn build_piece() -> UiNode {
         .set_size(SizeValue::Pixels(KILL_FEED_PIECE_MAX_WIDTH), SizeValue::Pixels(KILL_FEED_ROW_HEIGHT))
         .set_font(HUD_FONT)
         .set_font_size(KILL_FEED_FONT_SIZE)
-        .set_text_color(UiColor::Rgb(230, 230, 230))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_text_color(Color::Rgb(230, 230, 230))
+        .set_background_color(Color::TRANSPARENT)
         .set_align(Align::Left)
         .active(false)
 }
@@ -98,7 +98,7 @@ fn build_piece() -> UiNode {
 impl KillFeed {
     /// Adds a line - its pieces of text, each in its color. Newest shows on
     /// top.
-    pub fn push(&mut self, texts: [(String, UiColor); KILL_FEED_PIECES]) {
+    pub fn push(&mut self, texts: [(String, Color); KILL_FEED_PIECES]) {
         let pieces = texts.map(|(text, color)| {
             let width = text_width(&text, KILL_FEED_FONT_SIZE, HUD_FONT);
             (text, color, width)

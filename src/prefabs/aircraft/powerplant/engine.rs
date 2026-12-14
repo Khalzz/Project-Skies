@@ -68,6 +68,38 @@ impl ThrustMap {
         Some((first.thrust.0, last.thrust.1))
     }
 
+    // Idle: the least thrust the engine makes while it runs
+    pub fn idle(&self) -> f32 {
+        self.stages
+            .iter()
+            .filter(|stage| !stage.afterburner)
+            .flat_map(|stage| [stage.thrust.0, stage.thrust.1])
+            .filter(|thrust| *thrust > 0.0)
+            .fold(f32::INFINITY, f32::min)
+    }
+
+    // The lever range of the detent: the dry stage just under the first afterburner stage, where the thrust
+    // holds at military power
+    pub fn detent(&self) -> Option<(f32, f32)> {
+        let first = self.stages.iter().position(|stage| stage.afterburner)?;
+        let stage = self.stages.get(first.checked_sub(1)?)?;
+        Some(stage.lever)
+    }
+
+    // The thrust the afterburner holds at in the detent once it is lit: the least it makes
+    pub fn afterburner_floor(&self) -> Option<f32> {
+        self.stages.iter().find(|stage| stage.afterburner).map(|stage| stage.thrust.1)
+    }
+
+    // Military power: the most thrust without the afterburner
+    pub fn military(&self) -> f32 {
+        self.stages
+            .iter()
+            .filter(|stage| !stage.afterburner)
+            .map(|stage| stage.thrust.0.max(stage.thrust.1))
+            .fold(0.0, f32::max)
+    }
+
     pub fn thrust(&self, lever: f32) -> f32 {
         let lever = lever.clamp(0.0, 1.0);
         let stage = self.stage(lever);
@@ -129,6 +161,11 @@ pub struct Engine {
     pub spool: Spool,
     pub lever: f32,
     pub thrust: f32,
+    pub flamed_out: bool, // no fuel: it spools down to nothing, whatever the lever (see Fuel::burn)
+    pub failed: bool,     // wrecked (see aircraft::damage): it spools down to nothing for good
+    // The afterburner stays lit through the detent on the way down, until the lever gets back to military
+    // power (the detent's start); it lights only by passing the detent's end going up
+    afterburner_lit: bool,
     thrust_vector: Option<ThrustVector>,
     pub flame: Option<Flame>,
 }
@@ -154,6 +191,9 @@ impl Engine {
             },
             lever: 0.0,
             thrust: 0.0,
+            flamed_out: false,
+            failed: false,
+            afterburner_lit: false,
             thrust_vector,
             flame: None,
         }
@@ -186,12 +226,42 @@ impl Engine {
         self
     }
 
-    // Moves thrust toward what the lever asks for, at the engine's spool speed
+    // Whether the afterburner is lit and the lever is in the detent: it holds there at the least afterburner,
+    // not at military power
+    fn holding_afterburner(&self) -> bool {
+        self.afterburner_lit
+            && self
+                .thrust_map
+                .detent()
+                .is_some_and(|(start, end)| self.lever > start && self.lever <= end)
+    }
+
+    // Lights the afterburner past the detent's end, and puts it out once the lever is back at its start
+    fn follow_detent(&mut self) {
+        let Some((start, end)) = self.thrust_map.detent() else {
+            return;
+        };
+        if self.lever > end {
+            self.afterburner_lit = true;
+        } else if self.lever <= start {
+            self.afterburner_lit = false;
+        }
+    }
+
+    // Moves thrust toward what the lever asks for, at the engine's spool speed (toward nothing once flamed out)
     pub fn spool(&mut self, dt: f32) {
-        let target = self.thrust_map.thrust(self.lever) * self.max_thrust;
+        self.follow_detent();
+        let holding = self.holding_afterburner();
+        let target = if self.flamed_out || self.failed {
+            0.0
+        } else if holding {
+            self.thrust_map.afterburner_floor().unwrap_or(0.0) * self.max_thrust
+        } else {
+            self.thrust_map.thrust(self.lever) * self.max_thrust
+        };
         let rate = if target < self.thrust {
             self.spool.down
-        } else if self.thrust_map.stage(self.lever).afterburner {
+        } else if holding || self.thrust_map.stage(self.lever).afterburner {
             self.spool.afterburner
         } else {
             self.spool.up

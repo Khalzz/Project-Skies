@@ -5,7 +5,7 @@
 
 use nalgebra::Vector3;
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::particles::{EmissionShape, Forces, ParticleEffect};
 use crate::ext::emitters::{Emitter, ParticleEmitters};
 use pankarta_software::scene_manager::node::Node;

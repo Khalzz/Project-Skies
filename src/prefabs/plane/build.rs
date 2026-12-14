@@ -112,7 +112,7 @@ pub fn cameras(spec: &AircraftSpec) -> Cameras {
 pub fn material(spec: &AircraftSpec, placement: Option<&AircraftPlacement>) -> Option<Material> {
     let mut material = placement
         .and_then(|placement| placement.material.clone())
-        .unwrap_or_else(|| Material::shader(pankarta_software::rendering::shader_library::STANDARD));
+        .unwrap_or_else(|| Material::shader(pankarta_software::core::shader_library::STANDARD));
     for (mesh, mesh_material) in &spec.materials {
         material.meshes.entry(mesh.clone()).or_insert_with(|| mesh_material.clone());
     }

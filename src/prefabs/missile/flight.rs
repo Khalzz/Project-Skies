@@ -19,10 +19,10 @@ use std::collections::HashSet;
 
 use nalgebra::{UnitQuaternion, Vector3};
 
-use crate::scenes::play_old::weapon::fuze::{self, FuzeCollider};
-use crate::scenes::play_old::weapon::heat;
-use crate::scenes::play_old::weapon::weapon_spec::{Seeker, WeaponSpec, SPEED_OF_SOUND};
-use crate::scenes::play_old::world_collision::WorldCollision;
+use super::fuze::{self, FuzeCollider};
+use super::heat;
+use crate::prefabs::stores::weapon::{Seeker, WeaponSpec, SPEED_OF_SOUND};
+use super::ground::Ground;
 
 /// The same air the aircraft fly in (see plane::physics::wings::wing).
 const AIR_DENSITY: f32 = 1.225;
@@ -82,7 +82,7 @@ pub struct Surroundings<'a> {
     /// never set the fuze off.
     pub shooter: &'a str,
     /// The land and runway - `None`: none.
-    pub ground: Option<&'a WorldCollision>,
+    pub ground: Option<&'a dyn Ground>,
     /// Where the water is.
     pub sea_level: f32,
     /// Which way the sun is (a unit direction) - `None`: no sun.
@@ -108,8 +108,9 @@ enum Homing {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     Flying,
-    /// The proximity fuze went off passing the aircraft `target` - at `at`.
-    Detonated { at: Vector3<f32>, target: String },
+    /// The proximity fuze went off passing the aircraft `target` - at `at`,
+    /// `after` seconds into the step (the aircraft have flown that long too).
+    Detonated { at: Vector3<f32>, target: String, after: f32 },
     /// Flew into the ground at `at`.
     HitGround { at: Vector3<f32> },
     /// Out of flight time - blown up at `at`.
@@ -262,8 +263,8 @@ impl MissileFlight {
                         Some((t, at, track))
                     })
                     .min_by(|a, b| a.0.total_cmp(&b.0));
-                if let Some((_, at, track)) = nearest {
-                    return Outcome::Detonated { at, target: track.name.clone() };
+                if let Some((t, at, track)) = nearest {
+                    return Outcome::Detonated { at, target: track.name.clone(), after: step_start + h * t };
                 }
             }
             if let Some(at) = surroundings.ground.and_then(|ground| ground.segment_hit(start, self.position)) {
@@ -520,11 +521,11 @@ mod tests {
     #[test]
     fn it_explodes_on_the_ground() {
         let spec = aim9();
-        let mut ground = WorldCollision::default();
+        let mut ground = super::super::ground::WorldCollision::default();
         // A flat square of land 2 km across, 100 m up.
         let vertices = [Vector3::new(-1.0, 0.1, -1.0), Vector3::new(1.0, 0.1, -1.0), Vector3::new(1.0, 0.1, 1.0), Vector3::new(-1.0, 0.1, 1.0)];
         ground.add_mesh(&vertices, &[[0, 1, 2], [0, 2, 3]], Vector3::zeros(), Vector3::new(1000.0, 1000.0, 1000.0));
-        let surroundings = Surroundings { aircraft: &[], ground: Some(&ground), sea_level: 0.0, sun: None, shooter: "" };
+        let surroundings = Surroundings { aircraft: &[], ground: Some(&ground as &dyn Ground), sea_level: 0.0, sun: None, shooter: "" };
         let down = UnitQuaternion::rotation_between(&Vector3::z(), &Vector3::new(0.0, -1.0, 1.0)).unwrap();
         let mut missile = MissileFlight::launch(Vector3::new(0.0, 400.0, 0.0), Vector3::new(0.0, -150.0, 150.0), down, None);
         let mut outcome = Outcome::Flying;

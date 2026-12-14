@@ -42,7 +42,7 @@ impl PlayOld {
     /// F3's panel with the console, F7's windows and the mouse for them.
     pub(super) fn update_debug_tools(&mut self, scene: &mut Scene, app: &mut App) {
         if app.input.is_action_just_pressed("toggle_debug") {
-            app.renderer.debug.physics.toggle_all();
+            app.physics.debug.toggle_all();
         }
         self.show_debug_panel(scene);
         // The pause menu owns the cursor while it's up - close_pause_menu

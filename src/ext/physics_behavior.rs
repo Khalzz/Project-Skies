@@ -25,7 +25,7 @@ use std::collections::HashMap;
 
 use nalgebra::Vector3;
 use pankarta_software::prelude::*;
-use pankarta_software::rendering::lines::Lines;
+use pankarta_software::gizmos::lines::Lines;
 use rapier3d::prelude::{ColliderSet, NarrowPhase, QueryPipeline, RigidBody, RigidBodyHandle, RigidBodySet};
 
 /// Anything crossing between a node's two halves - a type-erased box only

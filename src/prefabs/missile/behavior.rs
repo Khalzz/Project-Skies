@@ -13,9 +13,10 @@
 //! it from the scene's update (the camera) asks where it'll be once this
 //! frame's flown (`camera_pose`).
 
-use nalgebra::{UnitQuaternion, Vector3};
+use crate::prefabs::ground_unit::GroundUnit;
+use nalgebra::{Point3, UnitQuaternion, Vector3};
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::prelude::{Behavior, SceneAccess};
 use pankarta_software::scene_manager::node::properties::{Model, Transform3D};
 use pankarta_software::scene_manager::node::Node;
@@ -23,11 +24,13 @@ use pankarta_software::scene_manager::node::Node;
 use super::airspace::{Airspace, AIRSPACE};
 use super::effects::{self, PLUME_MESH, SMOKE};
 use super::flight::{MissileFlight, Outcome, Surroundings};
+use super::ground::{Ground, Grounds, PhysicsGround};
+use crate::prefabs::aircraft::aircraft::Aircraft;
 use crate::ext::emitters::ParticleEmitters;
 use crate::ext::physics_behavior::PhysicsNodeExt;
 use crate::prefabs::plane::messages::AircraftEvent;
 use crate::prefabs::plane::plane::Plane;
-use crate::scenes::play_old::weapon::weapon_spec::{Seeker, WeaponSpec};
+use crate::prefabs::stores::weapon::{Seeker, WeaponSpec};
 
 /// How far apart a missile's trail points are (m), and how many it keeps -
 /// for the editor to draw its path.
@@ -63,6 +66,10 @@ pub struct MissileTrack {
 /// who fired what.
 struct BlastEvent {
     at: Vector3<f32>,
+    /// Seconds into this frame it went off: the aircraft are still where
+    /// they were at its start, so against them it's that much of their
+    /// flight back.
+    after: f32,
     radius: f32,
     damage: f32,
     impulse: f32,
@@ -186,16 +193,24 @@ impl Missile {
             let airspace = scene
                 .get_node(AIRSPACE)
                 .and_then(|node| node.get_property::<Airspace>());
+            // The level's triangles (the old scenes) and the physics world's static bodies (the new ones)
+            let physics_ground = PhysicsGround { physics: &app.physics, ignore: Some(&self.shooter) };
+            let mut grounds: Vec<&dyn Ground> = vec![&physics_ground];
+            if let Some(airspace) = airspace {
+                grounds.push(&*airspace.ground);
+            }
+            let ground = Grounds(grounds);
             let surroundings = match airspace {
                 Some(airspace) => Surroundings {
                     aircraft: &airspace.aircraft,
-                    ground: Some(&airspace.ground),
+                    ground: Some(&ground),
                     sea_level,
                     sun: airspace.sun,
                     shooter: &self.shooter,
                 },
                 None => Surroundings {
                     shooter: &self.shooter,
+                    ground: Some(&ground),
                     ..Surroundings::open(&[], sea_level)
                 },
             };
@@ -233,9 +248,11 @@ impl Missile {
             }
         }
 
+        let mut after = 0.0;
         let at = match outcome {
             Outcome::Flying => return,
-            Outcome::Detonated { at, target } => {
+            Outcome::Detonated { at, target, after: into_the_frame } => {
+                after = into_the_frame;
                 println!("{} detonated by {target}", self.spec.id);
                 at
             }
@@ -252,15 +269,16 @@ impl Missile {
                 at
             }
         };
-        self.end(node, scene, at);
+        self.end(node, scene, app, at, after);
     }
 
     /// Its warhead goes off at `at`: onto every aircraft still flying, an
     /// explosion there, its smoke left to fade - and it's gone.
-    fn end(&mut self, node: &Node, scene: &mut SceneAccess, at: Vector3<f32>) {
+    fn end(&mut self, node: &Node, scene: &mut SceneAccess, app: &mut App, at: Vector3<f32>, after: f32) {
         self.ended = true;
         let blast = BlastEvent {
             at,
+            after,
             radius: self.spec.warhead.lethal_radius,
             damage: self.spec.warhead.damage,
             impulse: self.spec.warhead.impulse,
@@ -268,6 +286,7 @@ impl Missile {
             weapon: self.spec.id.clone(),
         };
         deliver(scene, &blast);
+        shove(scene, app, &blast);
         if let Some(emitter) = scene
             .get_node_mut(&self.smoke_id())
             .and_then(|node| node.get_property_mut::<ParticleEmitters>())
@@ -325,6 +344,95 @@ fn deliver(scene: &mut SceneAccess, blast: &BlastEvent) {
     }
 }
 
+// A warhead that isn't a missile's (a bomb's) going off at `at`: onto the aircraft and ground units round it
+pub fn blast(
+    scene: &mut SceneAccess,
+    app: &mut App,
+    at: Vector3<f32>,
+    radius: f32,
+    damage: f32,
+    impulse: f32,
+    shooter: &str,
+    weapon: &str,
+) {
+    let event = BlastEvent { at, after: 0.0, radius, damage, impulse, shooter: shooter.to_owned(), weapon: weapon.to_owned() };
+    deliver(scene, &event);
+    shove(scene, app, &event);
+}
+
+// `blast` onto the ground units: by how close it is to their middle, nothing at the lethal radius
+fn hurt_ground_units(scene: &mut SceneAccess, blast: &BlastEvent) {
+    const MIDDLE: f32 = 1.5; // m over a unit's origin
+    const HALF_SIZE: f32 = 3.0; // m from its middle to its sides: that close is a direct hit
+    let units: Vec<String> = scene
+        .nodes()
+        .filter(|node| node.get_behavior::<GroundUnit>().is_some())
+        .map(|node| node.id.clone())
+        .collect();
+    for id in units {
+        let Some(node) = scene.get_node_mut(&id) else { continue };
+        let Some(position) = node.get_property::<Transform3D>().map(|transform| transform.position) else { continue };
+        let distance = ((position + Vector3::y() * MIDDLE - blast.at).norm() - HALF_SIZE).max(0.0);
+        let strength = (1.0 - distance / blast.radius).clamp(0.0, 1.0);
+        if let Some(unit) = node.get_behavior_mut::<GroundUnit>() {
+            unit.take_damage(blast.damage * strength, &blast.shooter, &blast.weapon);
+        }
+    }
+}
+
+/*
+    `blast` onto the new aircraft (prefabs::aircraft): measured to the closest point of the jet's colliders - as the
+    fuze measures, so a warhead it sets off always reaches what set it off - the shove there, less the farther out,
+    nothing at the lethal radius, and its damage onto each of the jet's parts (see prefabs::aircraft::damage).
+*/
+fn shove(scene: &mut SceneAccess, app: &mut App, blast: &BlastEvent) {
+    hurt_ground_units(scene, blast);
+    let aircraft: Vec<(String, Vector3<f32>)> = scene
+        .nodes()
+        .filter(|node| node.get_behavior::<Aircraft>().is_some())
+        .filter_map(|node| Some((node.id.clone(), node.get_property::<Transform3D>()?.position)))
+        .collect();
+    for (id, seen_at) in aircraft {
+        let Some(body) = app.physics.body(&id) else { continue };
+        let center = body.center_of_mass().coords;
+        // The blast as the jet's body has it: the missile saw the jet where it's drawn, `after` seconds ago
+        let at = blast.at - body.linvel() * blast.after + (body.translation() - seen_at);
+        if (center - at).magnitude() > blast.radius + 15.0 {
+            continue;
+        }
+        let point_at = Point3::from(at);
+        let reached = body
+            .colliders()
+            .iter()
+            .filter_map(|&handle| app.physics.colliders.get(handle))
+            .filter(|collider| collider.is_enabled() && !collider.is_sensor())
+            .map(|collider| {
+                let point = collider.shape().project_point(collider.position(), &point_at, true).point;
+                (point, (point.coords - at).magnitude())
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((point, distance)) = reached.filter(|(_, distance)| *distance < blast.radius) else {
+            continue;
+        };
+        let strength = 1.0 - distance / blast.radius;
+        let push = (center - at).try_normalize(1e-6).unwrap_or_else(Vector3::y) * blast.impulse * strength;
+        let mut pose = None;
+        if let Some(body) = app.physics.body_mut(&id) {
+            body.apply_impulse_at_point(push, point, true);
+            pose = Some((*body.translation(), *body.rotation()));
+        }
+        if let Some((position, rotation)) = pose {
+            if let Some(aircraft) = scene.get_node_mut(&id).and_then(|node| node.get_behavior_mut::<Aircraft>()) {
+                aircraft.take_blast(at, position, rotation, blast.radius, blast.damage, &blast.shooter, &blast.weapon);
+            }
+        }
+        println!(
+            "{} hit by {}'s {} - {:.0} m from the blast",
+            id, blast.shooter, blast.weapon, distance
+        );
+    }
+}
+
 impl Behavior for Missile {
     /// Its smoke trail, at its tail.
     fn on_spawn(&mut self, node: &mut Node, scene: &mut SceneAccess, _app: &mut App) {
@@ -345,7 +453,18 @@ impl Behavior for Missile {
         );
     }
 
+    /// The floating origin moved the world: the engine moved the node, but the flight is plain numbers in
+    /// this behavior - left alone, `fly` would put the node straight back and the missile would be
+    /// a kilometer or more off from every aircraft and from the ground, steering at where they aren't.
+    fn on_origin_shift(&mut self, _node: &mut Node, _scene: &mut SceneAccess, _app: &mut App, shift: Vector3<f32>) {
+        self.flight.position += shift;
+        for point in &mut self.trail {
+            *point += shift;
+        }
+    }
+
     fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App) {
+        let _timed = pankarta_software::core::tooling::profile::scope("missile update");
         if self.ended || app.time.is_paused() {
             return;
         }

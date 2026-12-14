@@ -1,10 +1,10 @@
 use nalgebra::{UnitQuaternion, Vector2, Vector3};
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::prelude::{Input, SceneAccess};
 use crate::ext::game_object::Cameras;
 use crate::ext::input::InputExt;
-use pankarta_software::rendering::camera::handler::SceneCameras;
+use pankarta_software::world3d::camera::handler::SceneCameras;
 use pankarta_software::scene_manager::behavior::Behavior;
 use pankarta_software::scene_manager::node::Node;
 use pankarta_software::scene_manager::node::properties::{CameraLens, Transform3D};

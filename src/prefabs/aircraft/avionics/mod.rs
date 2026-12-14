@@ -1,6 +1,11 @@
 pub mod aoa_indexer;
+pub mod fire_control;
+pub mod weapons;
 pub mod ar_nws;
 pub mod avionics;
 pub mod gear_handle;
+pub mod gunsight;
+pub mod hmd;
 pub mod hud;
+pub mod hud_cover;
 pub mod lamps;

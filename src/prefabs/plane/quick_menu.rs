@@ -18,8 +18,8 @@ use crate::ext::ui_layers::{self, GameUi};
 
 
 use pankarta_software::prelude::Input;
-use pankarta_software::rendering::ui::ui::Ui;
-use pankarta_software::ui::color::UiColor;
+use pankarta_software::ui::Ui;
+use pankarta_software::common::color::Color;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{Anchor, Orientation, PositionValue, SizeValue};
 use crate::ui::label;
@@ -392,9 +392,7 @@ fn style_key(node: &mut UiNode, look: KeyLook) {
         KeyLook::Empty => (ARM_UNPRESSED, EMPTY_ARM_ALPHA),
     };
     if let Some(image) = node.as_image_mut() {
-        if image.path != path {
-            image.path = path.to_owned();
-        }
+        image.set_path(path);
     }
     node.set_alpha(alpha);
 }
@@ -420,7 +418,7 @@ fn legend_line() -> UiNode {
     label("")
         .set_size(SizeValue::Pixels(LEGEND_WIDTH), SizeValue::Pixels(LABEL_HEIGHT))
         .set_font_size(LABEL_FONT_SIZE)
-        .set_text_color(UiColor::Rgb(220, 220, 220))
+        .set_text_color(Color::Rgb(220, 220, 220))
         .set_align(Align::Left)
 }
 
@@ -435,7 +433,7 @@ pub fn build_quick_menu_ui() -> UiNode {
     // instead of being stacked side by side.
     let pad = UiNode::container()
         .set_size(SizeValue::Pixels(PAD_SIZE), SizeValue::Pixels(PAD_SIZE))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child("Up", key(Direction::Up))
         .set_child("Right", key(Direction::Right))
         .set_child("Down", key(Direction::Down))
@@ -444,9 +442,9 @@ pub fn build_quick_menu_ui() -> UiNode {
     let mut legend = UiNode::container()
         .set_orientation(Orientation::Vertical)
         .set_size(SizeValue::Fit, SizeValue::Fit)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_padding([0.0, 0.0, LEGEND_GAP, 0.0])
-        .set_child("Title", legend_line().set_text_color(UiColor::WHITE));
+        .set_child("Title", legend_line().set_text_color(Color::WHITE));
     for direction in Direction::ALL {
         legend = legend.set_child(direction.name(), legend_line());
     }
@@ -455,7 +453,7 @@ pub fn build_quick_menu_ui() -> UiNode {
         .set_orientation(Orientation::Horizontal)
         .set_size(SizeValue::Fit, SizeValue::Fit)
         .set_position(PositionValue::Start(CORNER_MARGIN), PositionValue::End(-CORNER_MARGIN))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child_anchor(Anchor::Start, Anchor::Center)
         .set_child("Pad", pad)
         .set_child("Legend", legend)

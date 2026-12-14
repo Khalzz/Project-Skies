@@ -144,6 +144,13 @@ impl Vapor {
         self.cone += (cone * flicker(self.time) - self.cone) * (1.0 - (-dt / CONE_ANSWER).exp());
     }
 
+    // None at all from now on (a wreck): every sheet, streak and the cone gone at once
+    pub fn clear(&mut self) {
+        self.wings = 0.0;
+        self.tips = 0.0;
+        self.cone = 0.0;
+    }
+
     // Once per frame: its nodes as thick as it is
     pub fn place(&self, id: &str, scene: &mut SceneAccess) {
         for name in &self.children {

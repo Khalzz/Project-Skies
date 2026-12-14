@@ -65,6 +65,13 @@
   ),
   // How long the trigger is held before it leaves the rail (s).
   hold_to_launch: 0.5,
+  // Hung on a hardpoint (see prefabs::loadout): what hardpoints can ask for, its drag while carried
+  // (m²: drag coefficient x area, its rail included) and how far under the hardpoint its center line is (m).
+  carried: (
+    tags: ["air-to-air", "aim-9", "infrared"],
+    drag_area: 0.02,
+    hang: 0.12,
+  ),
   // WDU-17/B annular blast-fragmentation warhead.
   warhead: (
     mass: 9.4, // kg

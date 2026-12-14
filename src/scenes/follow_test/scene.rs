@@ -29,8 +29,8 @@ pub fn sun_node(color: [f32; 3]) -> Node {
 }
 
 impl FollowTest {
-    pub fn new(scene: &mut Scene, app: &mut App, environment: Environment) -> Self {
-        app.renderer.set_environment(environment);
+    pub fn new(scene: &mut Scene, app: &mut App, environment: Sky) -> Self {
+        app.environment.set_sky(environment);
         Self::spawn_world(scene, app);
         Self { ocean: Ocean::default() }
     }

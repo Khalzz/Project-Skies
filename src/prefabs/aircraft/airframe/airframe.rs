@@ -1,8 +1,9 @@
 use nalgebra::Vector3;
+use rapier3d::prelude::RigidBody;
 use pankarta_software::{
-    app::App,
+    core::app::App,
     physics::{Colliders, PhysicsWorld},
-    rendering::gizmos::{GizmoColor, Icon, Pose},
+    gizmos::{GizmoColor, Icon, Pose},
     scene_manager::node::properties::Model,
 };
 
@@ -49,6 +50,7 @@ pub struct Airframe {
     pub speedbrake: Speedbrake,
     pub mass: Mass,
     pub aero: Vec<AeroForce>, // what the surfaces made last step
+    pub surface_colliders: Vec<Option<usize>>, // each surface's collider: its number on the jet's body (see take_colliders)
 }
 
 impl Airframe {
@@ -67,11 +69,24 @@ impl Airframe {
                 inertia: Vector3::new(0.0, 0.0, 0.0),
             },
             aero: vec![],
+            surface_colliders: vec![],
         }
     }
 
     // Everything solid: the fuselage, and each surface from its planform. Taken once, when the jet spawns
+    // The body numbers its colliders in the order they're added: the fuselage's first, then the surfaces' that have one
     pub fn take_colliders(&mut self) -> Colliders {
+        let mut next = self.fuselage.colliders.len();
+        self.surface_colliders = self
+            .surfaces
+            .iter()
+            .map(|surface| {
+                surface.collider().map(|_| {
+                    next += 1;
+                    next - 1
+                })
+            })
+            .collect();
         let surfaces: Vec<_> = self.surfaces.iter().filter_map(Surface::collider).collect();
         surfaces
             .into_iter()
@@ -86,9 +101,13 @@ impl Airframe {
     pub fn step(&mut self, id: &str, physics: &mut PhysicsWorld, atmosphere: &Atmosphere, dt: f32) {
         self.landing_gear.step(id, physics, dt);
 
-        let Some(body) = physics.body_mut(id) else {
-            return;
-        };
+        if let Some(body) = physics.body_mut(id) {
+            self.apply_aero(body, atmosphere);
+        }
+    }
+
+    // The air's forces on the body, this step
+    pub fn apply_aero(&mut self, body: &mut RigidBody, atmosphere: &Atmosphere) {
         let rotation = *body.rotation();
         let position = *body.translation();
         let density = atmosphere.air_at(position.y).density;
@@ -98,10 +117,18 @@ impl Airframe {
             let moving = body.velocity_at_point(&world.into());
             rotation.inverse() * (atmosphere.wind_at(world) - moving)
         };
+        // A holed surface lifts less, a torn-off one not at all (see Integrity)
         self.aero = self
             .surfaces
             .iter()
-            .flat_map(|surface| surface.aero_forces(&airflow, density))
+            .filter(|surface| !surface.integrity.destroyed())
+            .flat_map(|surface| {
+                let share = surface.integrity.lift_share();
+                surface.aero_forces(&airflow, density).into_iter().map(move |mut aero| {
+                    aero.lift *= share;
+                    aero
+                })
+            })
             .chain(self.fuselage.aero.aero_forces(&airflow, density))
             .chain(self.speedbrake.aero_forces(&airflow, density))
             .collect();

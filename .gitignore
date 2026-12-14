@@ -24,3 +24,6 @@ assets/models/Maps/isla de pascua/*.blend
 assets/models/Maps/isla de pascua/*.blend1
 assets/models/Maps/Isla de pascua.blend
 assets/models/Maps/Isla de pascua.blend1
+
+# The packaged game (see package.ps1)
+dist/

@@ -66,8 +66,8 @@ pub fn is_open(app: &App) -> bool {
 */
 pub fn update(scene: &mut Scene, app: &mut App) {
     if app.input.is_action_just_pressed("toggle_pause_menu") {
-        let in_settings = scene.ui_node_ref(SETTINGS).is_some_and(|settings| settings.is_active);
-        let rebinding = scene.ui_node_ref(REBIND_MODAL).is_some_and(|modal| modal.is_active);
+        let in_settings = scene.ui_node_ref(SETTINGS).is_some_and(|settings| settings.is_active());
+        let rebinding = scene.ui_node_ref(REBIND_MODAL).is_some_and(|modal| modal.is_active());
         if !is_open(app) {
             open(scene, app);
         } else if rebinding {
@@ -93,7 +93,7 @@ pub fn spawn(scene: &mut Scene, app: &mut App) {
         // Fixed width: a Fit container would shrink round the Grow buttons and clip "Back to Main Menu"
         .set_size(SizeValue::Pixels(320.0), SizeValue::Fit)
         .set_position(PositionValue::Start(40.0), PositionValue::Center(0.0))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child("title", label("Paused").set_font_size(50.0))
         .set_child("Resume", wide(button("Resume", |ui, app| close(ui, app))))
         .set_child(

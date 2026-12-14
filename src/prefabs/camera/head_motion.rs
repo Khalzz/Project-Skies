@@ -33,6 +33,14 @@ pub const HEAD_MOTION: HeadMotionTuning = HeadMotionTuning {
 
 const MAX_SPRING_STEP: f32 = 1.0 / 240.0;
 
+// In a crash (`HeadMotion::impact`): the head as it was first tuned, before it was halved for flying - twice the
+// reaction per G and twice the most (0.15 m forward), the full 9 G through, and the same quick, bouncy neck
+const IMPACT_INPUT_G: f32 = 9.0;
+const IMPACT_PER_G: f32 = 2.0; // times the usual per-G reaction
+const IMPACT_MOST: f32 = 2.0; // times the usual most
+const IMPACT_SPRING_HZ: f32 = 3.0;
+const IMPACT_DAMPING: f32 = 0.5;
+
 // What the pilot feels, in G
 #[derive(Clone, Copy)]
 pub struct HeadInput {
@@ -50,6 +58,7 @@ pub struct HeadPose {
 pub struct HeadMotion {
     load: Vector3<f32>, // (side, vertical beyond 1, forward) as the spring has it
     load_velocity: Vector3<f32>,
+    pub impact: bool, // crashing: thrown far harder (see IMPACT_*)
 }
 
 impl HeadMotion {
@@ -57,19 +66,25 @@ impl HeadMotion {
         Self {
             load: Vector3::zeros(),
             load_velocity: Vector3::zeros(),
+            impact: false,
         }
     }
 
     pub fn update(&mut self, input: HeadInput, delta_time: f32) {
-        let limit = HEAD_MOTION.max_input_g;
+        let limit = if self.impact { IMPACT_INPUT_G } else { HEAD_MOTION.max_input_g };
         let target = Vector3::new(input.lateral, input.vertical_g - 1.0, input.forward)
             .map(|g| g.clamp(-limit, limit));
-        let omega = HEAD_MOTION.spring_frequency_hz * std::f32::consts::TAU;
+        let (hz, damping) = if self.impact {
+            (IMPACT_SPRING_HZ, IMPACT_DAMPING)
+        } else {
+            (HEAD_MOTION.spring_frequency_hz, HEAD_MOTION.spring_damping)
+        };
+        let omega = hz * std::f32::consts::TAU;
         let steps = (delta_time / MAX_SPRING_STEP).ceil().max(1.0);
         let dt = delta_time / steps;
         for _ in 0..steps as usize {
             let acceleration = (target - self.load) * omega * omega
-                - self.load_velocity * (2.0 * HEAD_MOTION.spring_damping * omega);
+                - self.load_velocity * (2.0 * damping * omega);
             self.load_velocity += acceleration * dt;
             self.load += self.load_velocity * dt;
         }
@@ -78,7 +93,8 @@ impl HeadMotion {
     pub fn pose(&self, scale: f32) -> HeadPose {
         let tuning = &HEAD_MOTION;
         let (side_g, extra_g, forward_g) = (self.load.x, self.load.y, self.load.z);
-        let reaction = |g: f32, (per_g, max): (f32, f32)| soft_limit(g * per_g, max) * scale;
+        let (more, most) = if self.impact { (IMPACT_PER_G, IMPACT_MOST) } else { (1.0, 1.0) };
+        let reaction = |g: f32, (per_g, max): (f32, f32)| soft_limit(g * per_g * more, max * most) * scale;
 
         // Thrown opposite the side G, and rolled that way (about +Z tips the top of the head toward -X)
         let shift_x = -reaction(side_g, tuning.side_shift);

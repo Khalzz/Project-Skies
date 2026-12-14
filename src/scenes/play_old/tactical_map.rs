@@ -6,13 +6,13 @@
 //! glance), each trailing its last few seconds of flight, over a grid on the
 //! sea - and an X wherever an aircraft was destroyed. The camera orbits whatever F1/F2 follows (see prefabs::camera_old's
 //! tactical view). Drawn by the renderer's thick lines (see engine::
-//! rendering::thick_lines) - the world itself isn't drawn meanwhile.
+//! visuals::thick_lines) - the world itself isn't drawn meanwhile.
 
 use std::collections::{HashMap, VecDeque};
 
 use nalgebra::{UnitQuaternion, Vector3};
 
-use pankarta_software::rendering::thick_lines::LineInstance;
+use pankarta_software::visuals::thick_lines::LineInstance;
 use crate::scenes::play_old::flight_manager::LiveAircraft;
 use crate::scenes::play_old::map::MapSpec;
 
@@ -110,7 +110,7 @@ pub fn contour_lines(vertices: &[Vector3<f32>], indices: &[[u32; 3]], position: 
                 let alpha = if level % INDEX_CONTOUR_EVERY == 0 { 0.95 } else { PLAIN_CONTOUR_ALPHA };
                 [rgb[0], rgb[1], rgb[2], alpha]
             };
-            lines.push(LineInstance { start: from.into(), end: to.into(), color, width: LINE_WIDTH });
+            lines.push(LineInstance::segment(from.into(), to.into(), color, LINE_WIDTH));
         }
     }
     lines
@@ -204,7 +204,7 @@ impl TacticalMap {
                 // A line to the point its autopilot's flying to, and that
                 // point marked.
                 if let Some(waypoint) = aircraft.waypoint {
-                    lines.push(LineInstance { start: aircraft.position.into(), end: waypoint.into(), color: [NEXT_POINT_COLOR[0], NEXT_POINT_COLOR[1], NEXT_POINT_COLOR[2], 0.55], width: LINE_WIDTH });
+                    lines.push(LineInstance::segment(aircraft.position.into(), waypoint.into(), [NEXT_POINT_COLOR[0], NEXT_POINT_COLOR[1], NEXT_POINT_COLOR[2], 0.55], LINE_WIDTH));
                     diamond(&mut lines, waypoint, PLAN_MARKER_SIZE_PX, [NEXT_POINT_COLOR[0], NEXT_POINT_COLOR[1], NEXT_POINT_COLOR[2], 0.9], view);
                 }
             }
@@ -237,7 +237,7 @@ impl TacticalMap {
         let steps = (GRID_EXTENT / GRID_SPACING) as i32;
         for step in -steps..=steps {
             let offset = step as f32 * GRID_SPACING;
-            let line = |from: Vector3<f32>, to: Vector3<f32>| LineInstance { start: from.into(), end: to.into(), color: GRID_COLOR, width: LINE_WIDTH };
+            let line = |from: Vector3<f32>, to: Vector3<f32>| LineInstance::segment(from.into(), to.into(), GRID_COLOR, LINE_WIDTH);
             lines.push(line(Vector3::new(center_x + offset, sea_level, center_z - GRID_EXTENT), Vector3::new(center_x + offset, sea_level, center_z + GRID_EXTENT)));
             lines.push(line(Vector3::new(center_x - GRID_EXTENT, sea_level, center_z + offset), Vector3::new(center_x + GRID_EXTENT, sea_level, center_z + offset)));
         }
@@ -251,7 +251,7 @@ impl TacticalMap {
         let count = points.len().max(2) as f32;
         for (index, pair) in points.windows(2).enumerate() {
             let alpha = 0.75 * (index + 1) as f32 / (count - 1.0);
-            lines.push(LineInstance { start: pair[0].into(), end: pair[1].into(), color: [rgb[0], rgb[1], rgb[2], alpha], width: LINE_WIDTH });
+            lines.push(LineInstance::segment(pair[0].into(), pair[1].into(), [rgb[0], rgb[1], rgb[2], alpha], LINE_WIDTH));
         }
     }
 }
@@ -259,14 +259,14 @@ impl TacticalMap {
 /// A line from the aircraft straight down to the sea, and a ring there.
 fn drop_line(lines: &mut Vec<LineInstance>, position: Vector3<f32>, sea_level: f32, rgb: [f32; 3], view: &View) {
     let foot = Vector3::new(position.x, sea_level, position.z);
-    lines.push(LineInstance { start: position.into(), end: foot.into(), color: [rgb[0], rgb[1], rgb[2], 0.45], width: LINE_WIDTH });
+    lines.push(LineInstance::segment(position.into(), foot.into(), [rgb[0], rgb[1], rgb[2], 0.45], LINE_WIDTH));
     let radius = SEA_RING_RADIUS_PX * view.meters_per_pixel(foot);
     let point = |i: usize| {
         let angle = i as f32 / SEA_RING_SEGMENTS as f32 * std::f32::consts::TAU;
         foot + Vector3::new(angle.cos(), 0.0, angle.sin()) * radius
     };
     for i in 0..SEA_RING_SEGMENTS {
-        lines.push(LineInstance { start: point(i).into(), end: point(i + 1).into(), color: [rgb[0], rgb[1], rgb[2], 0.7], width: LINE_WIDTH });
+        lines.push(LineInstance::segment(point(i).into(), point(i + 1).into(), [rgb[0], rgb[1], rgb[2], 0.7], LINE_WIDTH));
     }
 }
 
@@ -288,7 +288,7 @@ fn ring(lines: &mut Vec<LineInstance>, position: Vector3<f32>, radius_px: f32, c
         position + (right * angle.cos() + up * angle.sin()) * radius
     };
     for i in 0..SEGMENTS {
-        lines.push(LineInstance { start: point(i).into(), end: point(i + 1).into(), color, width: LINE_WIDTH });
+        lines.push(LineInstance::segment(point(i).into(), point(i + 1).into(), color, LINE_WIDTH));
     }
 }
 
@@ -298,7 +298,7 @@ fn diamond(lines: &mut Vec<LineInstance>, position: Vector3<f32>, size_px: f32, 
     let (right, up) = facing_camera(position, view);
     let corners = [position + up * half, position + right * half, position - up * half, position - right * half];
     for i in 0..4 {
-        lines.push(LineInstance { start: corners[i].into(), end: corners[(i + 1) % 4].into(), color, width: LINE_WIDTH });
+        lines.push(LineInstance::segment(corners[i].into(), corners[(i + 1) % 4].into(), color, LINE_WIDTH));
     }
 }
 
@@ -313,22 +313,22 @@ pub(crate) fn flight_plan(lines: &mut Vec<LineInstance>, path: &[(f32, f32, f32)
     let points: Vec<Vector3<f32>> = path.iter().map(|&(x, y, z)| Vector3::new(x, y, z)).collect();
     let plan = |alpha: f32| [FLIGHT_PLAN_COLOR[0], FLIGHT_PLAN_COLOR[1], FLIGHT_PLAN_COLOR[2], alpha];
     for pair in points.windows(2) {
-        lines.push(LineInstance { start: pair[0].into(), end: pair[1].into(), color: plan(0.9), width: LINE_WIDTH });
+        lines.push(LineInstance::segment(pair[0].into(), pair[1].into(), plan(0.9), LINE_WIDTH));
     }
     if looped && points.len() > 2 {
         // Back round to the start - dimmer, it's the loop.
-        lines.push(LineInstance { start: points[points.len() - 1].into(), end: points[0].into(), color: plan(0.35), width: LINE_WIDTH });
+        lines.push(LineInstance::segment(points[points.len() - 1].into(), points[0].into(), plan(0.35), LINE_WIDTH));
     }
     let next = aircraft.and_then(|aircraft| aircraft.next_path_point).filter(|next| *next < points.len());
     for (index, point) in points.iter().enumerate() {
         let foot = Vector3::new(point.x, sea_level, point.z);
-        lines.push(LineInstance { start: (*point).into(), end: foot.into(), color: plan(0.2), width: LINE_WIDTH });
+        lines.push(LineInstance::segment((*point).into(), foot.into(), plan(0.2), LINE_WIDTH));
         let color = if Some(index) == next { [NEXT_POINT_COLOR[0], NEXT_POINT_COLOR[1], NEXT_POINT_COLOR[2], 1.0] } else { plan(1.0) };
         diamond(lines, *point, PLAN_MARKER_SIZE_PX, color, view);
     }
     if let (Some(aircraft), Some(next)) = (aircraft, next) {
         if !aircraft.wrecked {
-            lines.push(LineInstance { start: aircraft.position.into(), end: points[next].into(), color: [NEXT_POINT_COLOR[0], NEXT_POINT_COLOR[1], NEXT_POINT_COLOR[2], 0.6], width: LINE_WIDTH });
+            lines.push(LineInstance::segment(aircraft.position.into(), points[next].into(), [NEXT_POINT_COLOR[0], NEXT_POINT_COLOR[1], NEXT_POINT_COLOR[2], 0.6], LINE_WIDTH));
         }
     }
 }
@@ -340,7 +340,7 @@ fn cross(lines: &mut Vec<LineInstance>, position: Vector3<f32>, rgb: [f32; 3], v
     let color = [rgb[0], rgb[1], rgb[2], 1.0];
     for diagonal in [right + up, right - up] {
         let arm = diagonal * (half / std::f32::consts::SQRT_2);
-        lines.push(LineInstance { start: (position - arm).into(), end: (position + arm).into(), color, width: LINE_WIDTH });
+        lines.push(LineInstance::segment((position - arm).into(), (position + arm).into(), color, LINE_WIDTH));
     }
 }
 
@@ -353,7 +353,7 @@ pub fn missile_marker(lines: &mut Vec<LineInstance>, position: Vector3<f32>, vel
     let meters_per_pixel = view.meters_per_pixel(position);
     let back = -velocity.try_normalize(1e-3).unwrap_or_else(Vector3::z);
     let tail = position + back * STREAK_PX * meters_per_pixel;
-    lines.push(LineInstance { start: tail.into(), end: position.into(), color: [rgb[0], rgb[1], rgb[2], 0.9], width: LINE_WIDTH });
+    lines.push(LineInstance::segment(tail.into(), position.into(), [rgb[0], rgb[1], rgb[2], 0.9], LINE_WIDTH));
     diamond(lines, position, HEAD_PX, [1.0, 0.95, 0.85, 1.0], view);
 }
 
@@ -371,7 +371,7 @@ fn triangle(lines: &mut Vec<LineInstance>, position: Vector3<f32>, rotation: Uni
     ];
     let color = [rgb[0], rgb[1], rgb[2], 1.0];
     for i in 0..3 {
-        lines.push(LineInstance { start: corners[i].into(), end: corners[(i + 1) % 3].into(), color, width: LINE_WIDTH });
+        lines.push(LineInstance::segment(corners[i].into(), corners[(i + 1) % 3].into(), color, LINE_WIDTH));
     }
 }
 

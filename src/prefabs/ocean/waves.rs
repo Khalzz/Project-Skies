@@ -181,6 +181,12 @@ impl OceanWaves {
         &self.settings
     }
 
+    /// Only for what changes how the sea's drawn, not the waves (see
+    /// WaterQuality::apply) - they were made from these settings once.
+    pub(super) fn settings_mut(&mut self) -> &mut OceanSettings {
+        &mut self.settings
+    }
+
     /// Advances the ocean's clock - once per frame.
     pub fn advance(&mut self, delta_time: f32) {
         self.time += delta_time as f64 * self.settings.time_scale as f64;

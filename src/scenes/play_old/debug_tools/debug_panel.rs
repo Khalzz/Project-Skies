@@ -20,7 +20,7 @@ pub(super) fn spawn(scene: &mut Scene, app: &mut App) {
         label(text)
             .set_size(SizeValue::Pixels(320.0), SizeValue::Pixels(20.0))
             .set_font_size(14.0)
-            .set_text_color(UiColor::Rgb(0, 255, 0))
+            .set_text_color(Color::Rgb(0, 255, 0))
             .set_align(Align::Left)
     };
     let stats_box = UiNode::container()
@@ -28,7 +28,7 @@ pub(super) fn spawn(scene: &mut Scene, app: &mut App) {
         .set_position(PositionValue::Start(10.0), PositionValue::Start(10.0))
         .set_padding(20.0)
         .set_gap(5.0)
-        .set_background_color(UiColor::Rgba(0, 0, 0, 128))
+        .set_background_color(Color::Rgba(0, 0, 0, 128))
         .set_background_blur(20.0)
         .set_child("fps", stats_line("0 FPS"))
         .set_child("position", stats_line("Player position: (0, 0, 0)"))

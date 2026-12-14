@@ -166,6 +166,9 @@ struct CameraUniform {
     _padding: f32,
     // Which way the camera looks (xyz, unit length).
     forward: vec4<f32>,
+    // Where the camera is in the scene's local space - what a model's
+    // position has taken off it to be camera-relative.
+    position: vec4<f32>,
 };
 
 struct Transform {
@@ -232,11 +235,13 @@ struct Ocean {
     // see surface_waves
     shading: vec4<f32>,
     waves: array<vec4<f32>, 160>,
-    // camera world x, z wrapped to NOISE_PERIOD, unused x2
+    // camera world x, z wrapped to NOISE_PERIOD, gusts on (1) or off (0 -
+    // OceanSettings::gusts), unused
     noise_anchor: vec4<f32>,
     // Per-pixel cost knobs (see OceanSettings::pixel_*): how many pixels a
     // wave must span to fully show (DETAIL_FULL_PIXELS when 0), at most how
-    // many waves a pixel sums, unused, whether the detail waves come from
+    // many waves a pixel sums, shore foam on (1) or off (0 -
+    // OceanSettings::shore_foam: no depth read), whether the detail waves come from
     // the ripple map (1) or are summed (0).
     tuning: vec4<f32>,
     // The ripple map's two layers (see ripple_layer): where the camera is
@@ -629,9 +634,10 @@ fn vs_main(model: VertexInput, instance: InstanceInput) -> VertexOutput {
     let next_ring_fade = smoothstep(NEXT_RING_FADE_START, 1.0, ring_position);
     let effective_cell = mix(cell * (1.0 + morph), next_cell, next_ring_fade);
 
-    var world_position: vec4<f32> = model_matrix * transform.model_matrix * vec4<f32>(morphed.x, model.position.y, morphed.y, 1.0);
+    let placed = model_matrix * transform.model_matrix * vec4<f32>(morphed.x, model.position.y, morphed.y, 1.0);
+    var world_position: vec4<f32> = vec4<f32>(placed.xyz - camera.position.xyz, 1.0);
 
-    // world_position.xz here is camera-relative (see GameObject::to_raw) -
+    // world_position.xz here is camera-relative -
     // exactly what the wave field wants (see its comment at the top of this
     // file: each wave's phase at the camera comes precomputed), and what
     // camera.view_proj / view_depth below need for GPU float precision too.
@@ -696,9 +702,14 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         }
         // Gusts: the ripples' strength drifting across the sea (pinned to
         // it - the same noise as the depth tint's, on its wrap).
-        let gust_at = ocean.noise_anchor.xy + in.rest_position;
-        let gust_noise = sea_value_noise(gust_at, RIPPLE_GUST_SIZE) * 0.65 + sea_value_noise(gust_at, RIPPLE_GUST_SIZE * 0.25) * 0.35;
-        let gust = mix(RIPPLE_GUST_MIN, RIPPLE_GUST_MAX, gust_noise);
+        // Off (OceanSettings::gusts): the middle strength everywhere, and
+        // none of the noise's eight hashes.
+        var gust = mix(RIPPLE_GUST_MIN, RIPPLE_GUST_MAX, 0.5);
+        if (ocean.noise_anchor.z > 0.5) {
+            let gust_at = ocean.noise_anchor.xy + in.rest_position;
+            let gust_noise = sea_value_noise(gust_at, RIPPLE_GUST_SIZE) * 0.65 + sea_value_noise(gust_at, RIPPLE_GUST_SIZE * 0.25) * 0.35;
+            gust = mix(RIPPLE_GUST_MIN, RIPPLE_GUST_MAX, gust_noise);
+        }
         // Near to far (ocean.look): the near ripples fade out with distance
         // and the far layer takes over - sooner than the mipmaps alone would
         // have them go. Faded ripples count as lost slope (wider glint).
@@ -790,7 +801,13 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // is (surface.crest, below), shore foam from the depth snapshot.
     // Per pixel too (see surface_waves), so the color ramp is the same inside
     // and outside the moving rings.
-    let height_01 = clamp(surface.height / ocean.params.w + depth_tint(in.rest_position, pixel_size) * ocean.look.z, -1.0, 1.0) * 0.5 + 0.5;
+    // The color patches only where they're on (ocean.look.z > 0 - see
+    // OceanSettings::color_patches): their noise is twelve hashes a pixel.
+    var tint = 0.0;
+    if (ocean.look.z > 0.0) {
+        tint = depth_tint(in.rest_position, pixel_size) * ocean.look.z;
+    }
+    let height_01 = clamp(surface.height / ocean.params.w + tint, -1.0, 1.0) * 0.5 + 0.5;
     // Wave colors where waves are rendered, easing into the open-sea color
     // as they fade out - see OPEN_SEA_COLOR.
     let base_color = mix(OPEN_SEA_COLOR, mix(DEEP_COLOR, WATER_COLOR, height_01), wave_visibility);
@@ -816,15 +833,19 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // textureLoad (an exact texel fetch, not textureSample) since
     // in.clip_position.xy is already the precise framebuffer pixel this
     // fragment is at - no interpolation wanted for a depth lookup anyway.
-    let scene_depth_raw = scene_depth(vec2<i32>(in.clip_position.xy));
-    let scene_z = linearize_depth(scene_depth_raw, camera.near, camera.far);
-    let water_z = linearize_depth(in.clip_position.z, camera.near, camera.far);
-    // How far behind the water surface the ground is along the view ray,
-    // turned into water depth straight down: the ray drops view_dir.y per
-    // unit it travels. (Along the ray alone, a steep close-up view reaches
-    // the ground sooner than a grazing far one over the same depth - which
-    // made the foam band grow as the camera approached.)
-    let shore_distance = max(scene_z - water_z, 0.0) * max(view_dir.y, 0.02);
+    // Off (OceanSettings::shore_foam): no depth read, and no foam.
+    var shore_distance = SHORE_FOAM_DEPTH;
+    if (ocean.tuning.z > 0.5) {
+        let scene_depth_raw = scene_depth(vec2<i32>(in.clip_position.xy));
+        let scene_z = linearize_depth(scene_depth_raw, camera.near, camera.far);
+        let water_z = linearize_depth(in.clip_position.z, camera.near, camera.far);
+        // How far behind the water surface the ground is along the view ray,
+        // turned into water depth straight down: the ray drops view_dir.y per
+        // unit it travels. (Along the ray alone, a steep close-up view reaches
+        // the ground sooner than a grazing far one over the same depth - which
+        // made the foam band grow as the camera approached.)
+        shore_distance = max(scene_z - water_z, 0.0) * max(view_dir.y, 0.02);
+    }
     // Near water only - see wave_visibility.
     let foam_wave_visibility = wave_visibility;
     let shore_foam = (1.0 - smoothstep(0.0, SHORE_FOAM_DEPTH, shore_distance)) * foam_wave_visibility;

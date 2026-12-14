@@ -5,6 +5,7 @@ use pankarta_software::physics::compute_principal_inertia;
 use pankarta_software::prelude::*;
 
 use crate::prefabs::aircraft::aircraft::Aircraft;
+use crate::prefabs::aircraft::autopilot::autopilot::Handling;
 use crate::prefabs::aircraft::airframe::airframe::Mass;
 use crate::prefabs::aircraft::airframe::fuselage::{Fuselage, FuselageAero};
 use crate::prefabs::aircraft::airframe::landing_gear::LandingGear;
@@ -17,13 +18,19 @@ use crate::prefabs::aircraft::airframe::wings::body::{
 use crate::prefabs::aircraft::airframe::wings::surface::Surface;
 use crate::prefabs::aircraft::airframe::Airframe;
 use crate::prefabs::aircraft::avionics::avionics::Avionics;
+use crate::prefabs::aircraft::damage::{Bay, Damage};
+use crate::prefabs::aircraft::avionics::hmd::Hmd;
 use crate::prefabs::aircraft::avionics::hud::Hud;
 use crate::prefabs::aircraft::flight_controls::control_system::ControlSystem;
 use crate::prefabs::aircraft::flight_controls::fbw::FlyByWire;
 use crate::prefabs::aircraft::flight_controls::flight_controls::FlightControls;
 use crate::prefabs::aircraft::powerplant::powerplant::Powerplant;
-use crate::prefabs::aircraft::powerplant::{Engine, EngineRole, Spool, ThrustMap, ThrustStage};
+use crate::prefabs::aircraft::powerplant::{Engine, EngineRole, Fuel, Spool, ThrustMap, ThrustStage};
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
+use crate::prefabs::aircraft::armament::{Armament, Countermeasures, Dispenser, Gun};
+use crate::prefabs::loadout::{Hardpoint, Loadout, Mount};
+use crate::prefabs::stores::StoreCategory;
+use crate::prefabs::missile::fuze::FuzeCollider;
 use crate::prefabs::aircraft::vapor::Vapor;
 use crate::prefabs::camera::camera_view::{CameraView, Cameras};
 
@@ -35,14 +42,19 @@ impl Aircraft {
         // (1%) at 83%. Each holds a little around its stop, so a lever resting there doesn't wander off it.
         let dry = |lever, thrust| ThrustStage { lever, thrust, afterburner: false };
         let wet = |lever, thrust| ThrustStage { lever, thrust, afterburner: true };
-        let f110 = ThrustMap::new(vec![
-            dry((0.0, 0.42), (0.03, 0.18)),
-            dry((0.42, 0.72), (0.18, 0.59)),
-            dry((0.72, 0.82), (0.59, 0.59)), // military, up to the afterburner's gate
-            wet((0.82, 0.825), (0.68, 0.6832)), // lighting
-            wet((0.825, 0.835), (0.6832, 0.6832)), // the least afterburner
-            wet((0.835, 1.0), (0.6832, 1.0)),
-        ]);
+        // Where the stops sit is the player's to move (Settings > Controller > Throttle)
+        let stops = crate::game_settings::GAME_SETTINGS.lock().unwrap().throttle_stops;
+        let (hold, gate) = (stops.military, stops.afterburner);
+        let lit = gate + 0.005; // the gate's lighting stage
+        let bend = hold * 0.58; // the dry thrust grows faster from here
+        let stages = vec![
+            dry((0.0, bend), (0.03, 0.18)),
+            dry((bend, hold), (0.18, 0.59)),
+            dry((hold, gate), (0.59, 0.59)), // the detent: military power held, up to the afterburner
+            wet((gate, lit), (0.68, 0.6832)), // lighting
+            wet((lit, 1.0), (0.6832, 1.0)), // up to full afterburner at the end of the travel
+        ];
+        let f110 = ThrustMap::new(stages);
         let engines = vec![Engine::new(
             EngineRole::Main,
             Vector3::new(0.0, 0.077, 3.53),
@@ -236,7 +248,12 @@ impl Aircraft {
             vertical_stabilizer,
         ];
 
-        let empty_mass = 11900.0_f32; // this later should be replaced by the empty weight + pilot and the other weights come from fuel and weapons
+        // Internal fuel: ~3,240 kg (7,160 lb), burning ~0.18 kg/s at idle, ~1.6 at military power and ~7 at full
+        // afterburner
+        let fuel = Fuel::new(3240.0, 0.18, 1.6, 7.0);
+        // With the tanks full: the jet's mass is this less the fuel burned (see Aircraft::fixed_update)
+        let full_mass = 11900.0_f32;
+        let empty_mass = full_mass - fuel.capacity_kg;
         let center_of_mass = Vector3::new(0.0, 0.029, -2.244);
 
         let round = ((0.0, 0.0), (1.0, 1.0));
@@ -292,7 +309,8 @@ impl Aircraft {
                             .density(0.0),
                     )
                 });
-        let section_boxes: Vec<ColliderBuilder> = body_sections
+        // Each body section as a box: half its size and where its middle is
+        let fuselage_boxes: Vec<(Vector3<f32>, Vector3<f32>)> = body_sections
             .iter()
             .map(|&(tail_end, rings)| {
                 let length = rings.last().map_or(0.0, |&(at, ..)| at);
@@ -305,11 +323,45 @@ impl Aircraft {
                     },
                 );
                 let half = (high - low) / 2.0;
-                ColliderBuilder::cuboid(half.x, half.y, length / 2.0)
-                    .translation(tail_end + (high + low) / 2.0 - Vector3::z() * (length / 2.0))
+                (
+                    Vector3::new(half.x, half.y, length / 2.0),
+                    tail_end + (high + low) / 2.0 - Vector3::z() * (length / 2.0),
+                )
             })
             .collect();
-        let inertia = compute_principal_inertia(empty_mass, center_of_mass, &section_boxes);
+        let section_boxes: Vec<ColliderBuilder> = fuselage_boxes
+            .iter()
+            .map(|(half, middle)| ColliderBuilder::cuboid(half.x, half.y, half.z).translation(*middle))
+            .collect();
+        // What a missile's fuze goes off against: the fuselage's boxes and each surface as a thin slab
+        let mut hit_shapes: Vec<FuzeCollider> = fuselage_boxes
+            .iter()
+            .map(|(half, middle)| FuzeCollider::Cuboid { half_extents: *half, position: *middle })
+            .collect();
+        for surface in &surfaces {
+            let corners = surface.body.planform.corners().map(|corner| surface.on_aircraft(corner));
+            let normal = (corners[1] - corners[0])
+                .cross(&(corners[3] - corners[0]))
+                .try_normalize(1e-6)
+                .unwrap_or_else(Vector3::y);
+            let points = corners
+                .iter()
+                .flat_map(|corner| [corner + normal * 0.06, corner - normal * 0.06])
+                .collect();
+            hit_shapes.push(FuzeCollider::hull(points));
+        }
+        /*
+            What it can take (see aircraft::damage): the surfaces' hit points are theirs above; the fuselage's
+            boxes are where a round hits it, the F110 sits in the bay from behind the cockpit to the nozzle.
+        */
+        let damage = Damage::new(
+            160.0,
+            70.0,
+            fuselage_boxes.clone(),
+            Bay { from: Vector3::new(0.0, 0.08, -1.2), to: Vector3::new(0.0, 0.08, 3.4), radius: 0.6 },
+        );
+        // Taken with the tanks full and kept as the fuel goes: most of it sits near the center of mass
+        let inertia = compute_principal_inertia(full_mass, center_of_mass, &section_boxes);
 
         // Speedbrakes: a clamshell each side of the nozzle, between it and the stabilators; the upper
         // petal opens up, the lower one down, 60 deg in about two seconds. ~1.4 m² between the four.
@@ -348,7 +400,43 @@ impl Aircraft {
             },
             speedbrake,
             aero: vec![],
+            surface_colliders: vec![],
         };
+
+        /*
+            The nine stations, numbered like the real jet's: 1 the left wingtip, 9 the right. `position` is where
+            a store attaches (its own `hang` below it); stores point along the nose. What each one takes:
+            - 1, 9 wingtips and 2, 8 outer: air-to-air missiles only;
+            - 3, 7 middle: air-to-air missiles and the Mk-80 bombs;
+            - 4, 6 inner ("wet"): the 370 gallon tanks and the Mk-80 bombs;
+            - 5 centerline: the 300 gallon tank and pods.
+            Placed off the wing's shape; check them with F5 and nudge them to the model.
+        */
+        let air_to_air = || Mount::tag("air-to-air");
+        let mk80 = || Mount::tag("mk-80");
+        let loadout = Loadout::new(vec![
+            Hardpoint::new("1 Left wingtip", Vector3::new(-4.55, 0.25, -0.6)).accepting(vec![air_to_air()]),
+            Hardpoint::new("2 Left outer", Vector3::new(-3.6, 0.05, -1.0)).accepting(vec![air_to_air()]),
+            Hardpoint::new("3 Left middle", Vector3::new(-2.7, -0.05, -1.3)).accepting(vec![air_to_air(), mk80()]),
+            Hardpoint::new("4 Left inner", Vector3::new(-1.8, -0.1, -1.7)).accepting(vec![Mount::tag("370-gal"), mk80()]),
+            Hardpoint::new("5 Centerline", Vector3::new(0.0, -0.85, -1.5))
+                .accepting(vec![Mount::tag("300-gal"), Mount::Category(StoreCategory::Pod)]),
+            Hardpoint::new("6 Right inner", Vector3::new(1.8, -0.1, -1.7)).accepting(vec![Mount::tag("370-gal"), mk80()]),
+            Hardpoint::new("7 Right middle", Vector3::new(2.7, -0.05, -1.3)).accepting(vec![air_to_air(), mk80()]),
+            Hardpoint::new("8 Right outer", Vector3::new(3.6, 0.05, -1.0)).accepting(vec![air_to_air()]),
+            Hardpoint::new("9 Right wingtip", Vector3::new(4.55, 0.25, -0.6)).accepting(vec![air_to_air()]),
+        ]);
+        let armament = Armament::none()
+            .with_gun(Gun::new("M61A1", Vector3::new(-0.9, 0.55, -5.2), 511, 100.0, 0.26))
+            .with_countermeasures(Countermeasures::new(
+                60,
+                60,
+                0.2,
+                vec![
+                    Dispenser::new(Vector3::new(-0.6, -0.5, 4.5), Vector3::new(-0.4, -1.0, 0.2), 25.0),
+                    Dispenser::new(Vector3::new(0.6, -0.5, 4.5), Vector3::new(0.4, -1.0, 0.2), 25.0),
+                ],
+            ));
 
         // Cameras
         let cameras = Cameras {
@@ -393,9 +481,15 @@ impl Aircraft {
 
         Aircraft {
             player: true,
+            hurt: Vec::new(),
+            last_weapon: None,
+            downed: false,
             airframe,
-            avionics: Avionics::new(Hud::f16()),
-            powerplant: Powerplant::new(engines),
+            avionics: Avionics::new(Hud::f16(), Hmd::f16()),
+            powerplant: Powerplant::new(engines).with_fuel(fuel),
+            armament,
+            loadout: Some(loadout),
+            hit_shapes,
             flight_controls: FlightControls::new(
                 0.0,
                 // 9 g pulling, -3 pushing, 25 deg angle of attack, 300 deg/s roll
@@ -403,9 +497,17 @@ impl Aircraft {
             ),
             cameras,
             sensors: Sensors::default(),
+            damage,
             vapor: Vapor::default(),
+            water: Default::default(),
             debug: false,
             chocks_placed: false,
+            model: "planes/f16/model/f16.glb",
+            model_scale: 14.0,
+            handling: Handling::FIGHTER,
+            autopilot: None,
+            start_speed: None,
+            debris_spawned: 0,
         }
     }
 }
@@ -415,16 +517,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_throttles_stops_are_military_and_the_least_afterburner() {
+    fn the_throttle_holds_military_power_then_lights_the_afterburner() {
         let jet = Aircraft::f16();
         let map = &jet.powerplant.engines()[0].thrust_map;
         for lever in [0.725, 0.73, 0.735, 0.78] {
             assert!(!map.stage(lever).afterburner && map.thrust(lever) == 0.59, "{lever}");
         }
-        let (lights, full) = map.afterburner_range().unwrap();
-        for lever in [0.826, 0.83, 0.834] {
-            let lit = (map.thrust(lever) - lights) / (full - lights);
-            assert!(map.stage(lever).afterburner && (lit - 0.01).abs() < 1e-3, "{lever}: {lit}");
+        for lever in [0.826, 0.83, 0.9] {
+            assert!(map.stage(lever).afterburner, "{lever}");
         }
         assert!((map.thrust(0.0) - 0.03).abs() < 1e-6 && (map.thrust(1.0) - 1.0).abs() < 1e-6);
     }

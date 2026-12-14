@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use head_tracking_rs::{HeadPose, HeadTracker, HeadTrackerMethod, DEFAULT_PORT};
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use crate::game_settings::{HeadTrackingSource, GAME_SETTINGS};
 
 /// The id from head-tracking-rs's own example. OpenTrack accepts any number.

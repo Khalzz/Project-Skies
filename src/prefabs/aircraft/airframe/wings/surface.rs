@@ -69,7 +69,7 @@ use std::f32::consts::PI;
 use nalgebra::{Point3, UnitVector3, Vector3};
 use pankarta_software::prelude::ColliderBuilder;
 use pankarta_software::{
-    app::App, rendering::gizmos::Icon, scene_manager::node::properties::Model,
+    core::app::App, gizmos::Icon, scene_manager::node::properties::Model,
 };
 
 use crate::prefabs::aircraft::{
@@ -85,14 +85,45 @@ const SPAN_EFFICIENCY: f32 = 0.8;
 // The strake vortices hold up to the first angle, then break down by the second (degrees)
 const VORTEX_BURST: (f32, f32) = (30.0, 50.0);
 
+// How much of a surface is left: hit points, down to 0 when it's lost (see aircraft::damage)
 pub struct Integrity {
     pub hp: f32,
     max_hp: f32,
 }
 
+// A holed surface still lifts, less: this much of its lift is left just before it goes
+const HOLED_LIFT: f32 = 0.5;
+
 impl Integrity {
     pub fn new(max_hp: f32) -> Integrity {
         Integrity { hp: max_hp, max_hp }
+    }
+
+    pub fn max_hp(&self) -> f32 {
+        self.max_hp
+    }
+
+    // What's left of it, 1 whole to 0 gone
+    pub fn fraction(&self) -> f32 {
+        (self.hp / self.max_hp.max(1e-6)).clamp(0.0, 1.0)
+    }
+
+    // Lost: no lift (still there to see and to hit the ground with)
+    pub fn destroyed(&self) -> bool {
+        self.hp <= 0.0
+    }
+
+    pub fn damage(&mut self, amount: f32) {
+        self.hp = (self.hp - amount.max(0.0)).max(0.0);
+    }
+
+    // How much of its lift it still makes
+    pub fn lift_share(&self) -> f32 {
+        if self.destroyed() {
+            0.0
+        } else {
+            HOLED_LIFT + (1.0 - HOLED_LIFT) * self.fraction()
+        }
     }
 }
 
@@ -109,6 +140,8 @@ pub struct Surface {
     stall: (f32, f32),      // the section's, degrees (negative, positive)
     induced_drag: f32,      // drag per Cl², from the tip vortices
     vortex_lift: f32,       // strake vortex strength (Polhamus Kv), 0 without strakes
+    incidence: f32,         // degrees it's set at on the jet, + leading edge up
+    lift_point: (f32, f32), // where the whole surface's force acts: (along the span, back)
     thickness: f32,         // the section's thickest over its chord (the NACA name's last two digits: 64A204 is 4%)
 }
 
@@ -138,6 +171,8 @@ impl Surface {
             induced_drag: 1.0 / (PI * SPAN_EFFICIENCY * aspect_ratio),
             vortex_lift: 0.0,
             thickness: 0.06,
+            incidence: 0.0,
+            lift_point: planform.aerodynamic_center(),
             body,
             root,
             span_axis,
@@ -149,6 +184,29 @@ impl Surface {
     pub fn with_vortex_lift(mut self, strength: f32) -> Surface {
         self.vortex_lift = strength;
         self
+    }
+
+    // For a table that's already the finite wing's (its lift slope and induced drag): no correction for the tips
+    pub fn with_3d_table(mut self) -> Surface {
+        self.alpha_scale = 1.0;
+        self.induced_drag = 0.0;
+        self
+    }
+
+    pub fn with_incidence(mut self, degrees: f32) -> Surface {
+        self.incidence = degrees;
+        self
+    }
+
+    // Where its force acts, in place of the planform's own quarter mean chord: (along the span, back)
+    pub fn with_lift_point(mut self, at: (f32, f32)) -> Surface {
+        self.lift_point = at;
+        self
+    }
+
+    // Its four corners in the aircraft's space, in order round the outline
+    pub fn outline(&self) -> [Vector3<f32>; 4] {
+        self.body.planform.corners().map(|corner| self.on_aircraft(corner))
     }
 
     pub fn with_thickness(mut self, thickness: f32) -> Surface {
@@ -267,13 +325,13 @@ impl Surface {
         let planform = &self.body.planform;
         let mut forces = vec![];
 
-        let center = self.on_aircraft(planform.aerodynamic_center());
+        let center = self.on_aircraft(self.lift_point);
         let own_deflection = match &self.body.motion {
             Motion::Pivoting { hinge } => hinge.deflection,
             Motion::Fixed { .. } => 0.0,
         };
         if let Some(flow) = Flow::new(airflow(center), up, density) {
-            let alpha = flow.alpha + own_deflection;
+            let alpha = flow.alpha + own_deflection + self.incidence;
             let (cl, cd) = self.coefficients(alpha);
             forces.push(flow.force(cl, cd, planform.area(), center, alpha, false));
         }

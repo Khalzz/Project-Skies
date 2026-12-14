@@ -16,8 +16,8 @@ use crate::ext::ui_layers::{self, GameUi};
 
 
 use pankarta_software::prelude::Input;
-use pankarta_software::rendering::ui::ui::Ui;
-use pankarta_software::ui::color::UiColor;
+use pankarta_software::ui::Ui;
+use pankarta_software::common::color::Color;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{Anchor, Orientation, PositionValue, SizeValue};
 use crate::ui::{label, HUD_FONT};
@@ -257,10 +257,10 @@ fn row_path(column: usize, row: usize) -> String {
 fn style_row(node: &mut UiNode, look: RowLook) {
     node.set_active(look != RowLook::Hidden);
     let (background, text) = match look {
-        RowLook::Hidden | RowLook::Normal => (UiColor::TRANSPARENT, UiColor::Rgb(240, 240, 240)),
-        RowLook::OnPath => (UiColor::Rgba(255, 255, 255, 45), UiColor::WHITE),
+        RowLook::Hidden | RowLook::Normal => (Color::TRANSPARENT, Color::Rgb(240, 240, 240)),
+        RowLook::OnPath => (Color::Rgba(255, 255, 255, 45), Color::WHITE),
         // Same "lit keycap" inversion the settings chips use on hover.
-        RowLook::Selected => (UiColor::Rgba(255, 255, 255, 225), UiColor::Rgb(20, 20, 20)),
+        RowLook::Selected => (Color::Rgba(255, 255, 255, 225), Color::Rgb(20, 20, 20)),
     };
     node.update_style(|s| s.set_background_color(background).set_text_color(text));
 }
@@ -285,8 +285,8 @@ fn build_column(index: usize) -> UiNode {
         .set_padding(8.0)
         .set_gap(3.0)
         .set_corner_radius(10.0)
-        .set_background_color(UiColor::Rgba(0, 0, 0, 170))
-        .set_child("Title", row_label("", FONT_SIZE).set_text_color(UiColor::Rgb(170, 170, 170)));
+        .set_background_color(Color::Rgba(0, 0, 0, 170))
+        .set_child("Title", row_label("", FONT_SIZE).set_text_color(Color::Rgb(170, 170, 170)));
     for row in 0..MAX_ITEMS {
         column = column.set_child(format!("Item{row}"), row_label("", FONT_SIZE).active(false));
     }
@@ -302,7 +302,7 @@ pub fn build_quick_list_ui() -> UiNode {
         .set_orientation(Orientation::Horizontal)
         .set_size(SizeValue::Fit, SizeValue::Fit)
         .set_position(PositionValue::Start(CORNER_MARGIN), PositionValue::End(-CORNER_MARGIN))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child_anchor(Anchor::Start, Anchor::End)
         .set_gap(COLUMN_GAP);
     for index in 0..MAX_COLUMNS {

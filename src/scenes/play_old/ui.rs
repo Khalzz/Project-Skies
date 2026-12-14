@@ -29,7 +29,7 @@ pub use kill_feed::*;
 pub use mission_intro::*;
 pub use pause_menu::*;
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::prelude::Scene;
 
 use crate::ext::ui_layers;

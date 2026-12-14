@@ -23,13 +23,29 @@
     - G (top left), Mach and the highest G pulled (below the airspeed).
     - Radar altitude boxed under the altitude tape, and the ALOW setting under it; the box flashes below the
       ALOW with the gear up.
+    - The page's name ("NAV"), bottom left.
+
+    The weapon pages (see `Page`, and weapons.rs) all keep the airspeed and altitude tapes and the Mach, and put
+    under the page's name what's selected ("AIM-9X x4", "MK-82 x2", "GUN 511"):
+    - AAM (A-A, the radar's): the flight symbology, with the seeker's diamond where it rests;
+    - DGFT (A-A up close): no pitch ladder or heading - the gun cross, the attitude arc for a horizon, the
+      seeker a cross, and the gun funnel (gunsight.rs; on AAM too with the gun picked);
+    - CCIP and STRF (A-G): the flight symbology and the pipper.
+    In A-A, locked, a box on the target - flashing while it's in range - or, off the HUD, an arrow at its edge
+    pointing the way; the range scale right of the altitude tape: its bottom 0, its top the seeker's range, ticks
+    at the shortest and longest range, the caret at the target's - closed into a triangle while in range. The
+    vertical lock looking is a dashed line up through the nose.
+
+    Letting a bomb or a tank go makes the picture blink (`blink`).
 */
 
 use nalgebra::{UnitQuaternion, Vector2, Vector3};
 use pankarta_software::prelude::App;
-use pankarta_software::rendering::sdf_text::TextFrame;
-use pankarta_software::rendering::thick_lines::{convex_mask, LineInstance};
+use pankarta_software::visuals::sdf_text::TextFrame;
+use pankarta_software::visuals::thick_lines::{convex_mask, LineInstance};
 
+use super::fire_control;
+use super::gunsight::{self, GunCue};
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
 use crate::ui::HUD_FONT;
 
@@ -37,20 +53,36 @@ use crate::ui::HUD_FONT;
 pub const HUD_LINES: &str = "hud_lines";
 pub const HUD_TEXT: &str = "hud_text";
 
-const KNOTS_PER_MS: f32 = 1.943_844;
-const FEET_PER_M: f32 = 3.280_84;
+pub(super) const KNOTS_PER_MS: f32 = 1.943_844;
+pub(super) const FEET_PER_M: f32 = 3.280_84;
 
-const COLLIMATION: f32 = 1_000.0; // m ahead of the eye its picture is drawn: far enough to be at infinity
-const COLOR: [f32; 4] = [0.35, 1.0, 0.45, 0.9];
-const LINE_WIDTH: f32 = 1.6; // px
+pub(super) const COLLIMATION: f32 = 1_000.0; // m ahead of the eye its picture is drawn: far enough to be at infinity
+// Opaque: each line's ends overlap the next one's, and see-through those overlaps showed as dots at every joint
+// (a circle's segments looked beaded)
+pub(super) const COLOR: [f32; 4] = [0.35, 1.0, 0.45, 1.0];
+/*
+    How thick the lines are: LINE_WIDTH px on a 1080-line screen at REFERENCE_FOV (the cockpit's own view), and
+    thicker or thinner with the zoom like the rest of the picture (it's at infinity, so it grows zoomed in and
+    shrinks zoomed out) - within LINE_WIDTH_LIMITS px, so it neither vanishes nor turns into bars.
+*/
+pub(super) const LINE_WIDTH: f32 = 0.8;
+const REFERENCE_FOV: f32 = 70.0; // degrees, vertical
+const LINE_WIDTH_LIMITS: (f32, f32) = (0.4, 2.0);
+
+// The lines' width in pixels for a view `fovy` degrees tall (see LINE_WIDTH)
+pub(super) fn line_width(app: &App, fovy: f32) -> f32 {
+    let height = app.window.pixel_size.height as f32;
+    let zoom = (REFERENCE_FOV.to_radians() / 2.0).tan() / (fovy.to_radians() / 2.0).tan().max(1e-3);
+    (LINE_WIDTH * height / 1080.0 * zoom).clamp(LINE_WIDTH_LIMITS.0, LINE_WIDTH_LIMITS.1)
+}
 /*
     The whole layout's size: every place and size below is multiplied by it, around the boresight, so the
     picture keeps its proportions. The ladder's 5 degrees between rungs and where the flight path marker sits
     never scale (they're the world's), nor does the glass (`Optics`).
 */
-const HUD_SCALE: f32 = 0.85;
+pub(super) const HUD_SCALE: f32 = 0.85;
 const TEXT_SIZE: f32 = 0.6; // degrees
-const CHAR_WIDTH: f32 = 0.6; // of the text size, to place text by its edge
+pub(super) const CHAR_WIDTH: f32 = 0.6; // of the text size, to place text by its edge
 
 // Where things sit, in degrees off the boresight (x right, y up)
 const TAPE_CENTER: f32 = -3.0;
@@ -63,12 +95,12 @@ const LONG_TICK: f32 = 0.6;
 const SHORT_TICK: f32 = 0.3;
 
 // A place on the HUD from an angle off the boresight
-fn deg(angle: f32) -> f32 {
+pub(super) fn deg(angle: f32) -> f32 {
     angle.to_radians().tan()
 }
 
 // A place or size in the layout, from degrees, scaled by HUD_SCALE
-fn scaled(angle: f32) -> f32 {
+pub(super) fn scaled(angle: f32) -> f32 {
     deg(angle * HUD_SCALE)
 }
 
@@ -77,7 +109,7 @@ fn at(x: f32, y: f32) -> Vector2<f32> {
 }
 
 // A direction in the jet's frame on the HUD, if it's ahead
-fn on_hud(body: Vector3<f32>) -> Option<Vector2<f32>> {
+pub(super) fn on_hud(body: Vector3<f32>) -> Option<Vector2<f32>> {
     (body.z < -1e-4).then(|| Vector2::new(body.x / -body.z, body.y / -body.z))
 }
 
@@ -109,15 +141,7 @@ impl Optics {
             (Vector2::new(0.0, 1.0), -deg(self.bottom)),
             (Vector2::new(0.0, -1.0), deg(self.top)),
         ];
-        let glass: Option<Vec<Vector2<f32>>> = self.glass.iter().map(|corner| on_hud(corner - eye)).collect();
-        let mut area = glass.filter(|glass| glass.len() >= 3).unwrap_or_else(|| {
-            vec![
-                Vector2::new(deg(self.left), deg(self.bottom)),
-                Vector2::new(deg(self.right), deg(self.bottom)),
-                Vector2::new(deg(self.right), deg(self.top)),
-                Vector2::new(deg(self.left), deg(self.top)),
-            ]
-        });
+        let mut area = self.glass_seen(eye);
         // Sutherland-Hodgman: keep the part on the inside of each edge (n·p + c >= 0)
         for (normal, offset) in field {
             let side = |point: &Vector2<f32>| normal.dot(point) + offset;
@@ -139,10 +163,26 @@ impl Optics {
         }
         area
     }
+
+    /*
+        The combiner glass seen from `eye` (in the jet's frame), whole, as an outline on the HUD's plane - or, without
+        a glass (or with the head through it), the field of view's square. What the helmet display stays off over.
+    */
+    pub fn glass_seen(&self, eye: Vector3<f32>) -> Vec<Vector2<f32>> {
+        let glass: Option<Vec<Vector2<f32>>> = self.glass.iter().map(|corner| on_hud(corner - eye)).collect();
+        glass.filter(|glass| glass.len() >= 3).unwrap_or_else(|| {
+            vec![
+                Vector2::new(deg(self.left), deg(self.bottom)),
+                Vector2::new(deg(self.right), deg(self.bottom)),
+                Vector2::new(deg(self.right), deg(self.top)),
+                Vector2::new(deg(self.left), deg(self.top)),
+            ]
+        })
+    }
 }
 
 // `point`, or where the way to it from the boresight leaves the convex `area`, `margin` inside
-fn clamp_to(area: &[Vector2<f32>], point: Vector2<f32>, margin: f32) -> Vector2<f32> {
+pub(super) fn clamp_to(area: &[Vector2<f32>], point: Vector2<f32>, margin: f32) -> Vector2<f32> {
     if area.len() < 3 {
         return point;
     }
@@ -178,21 +218,102 @@ pub struct HudText {
     pub tilt: f32, // radians, + counterclockwise: the ladder's numbers bank with it
 }
 
+// The weapon symbols as the HUD gets them, worked out where the jet and its target are drawn this frame
+#[derive(Clone, Debug, Default)]
+pub struct WeaponSymbols {
+    pub page: Page,
+    pub gun_selected: bool,
+    pub vertical_scan: bool, // the vertical lock is looking
+    pub ccip: Option<Ccip>,  // A-G: where what's selected would hit
+    pub status: String,
+    pub seeker: Option<SeekerMark>,
+    pub range: Option<RangeScale>,
+    pub gun_locked: bool, // the gun has a locked target: the funnel marks where to put it
+}
+
+// The A-G pipper's solution
+#[derive(Clone, Copy, Debug)]
+pub struct Ccip {
+    pub direction: Vector3<f32>, // from the eye to the impact point, in the world
+    pub range: f32,              // m from the jet
+    pub seconds: f32,            // the fall's, or the round's flight
+}
+
+// Which weapons page is up (none: NAV)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Radar,    // A-A, the radar's: the flight symbology with the missile's
+    Dogfight, // A-A up close: no ladder or heading, the horizon an arc
+    Ccip,     // A-G, bombs
+    Strafe,   // A-G, the gun
+}
+
+impl Page {
+    // As the HUD names it
+    fn name(self) -> &'static str {
+        match self {
+            Page::Radar => "AAM",
+            Page::Dogfight => "DGFT",
+            Page::Ccip => "CCIP",
+            Page::Strafe => "STRF",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum SeekerMark {
+    Diamond(Vector3<f32>), // a world direction from the jet
+    Locked(Vector3<f32>),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct RangeScale {
+    pub range: f32,
+    pub min_range: f32,
+    pub max_range: f32,
+    pub top: f32,
+    pub in_range: bool,
+}
+
+const DIAMOND_HALF: f32 = 1.0; // degrees, corner to center
+const ARC_RADIUS: f32 = 6.5; // degrees: the dogfight page's attitude arc
+const BLINK_SECONDS: f32 = 0.4; // how long it blinks when something leaves the jet
+const BLINK_PERIOD: f32 = 0.1; // s shown, then as long hidden
+const LOCK_BOX_HALF: f32 = 1.5;
+const RANGE_SCALE_X: f32 = 15.5;
+
+/*
+    One stroke of the picture: a polyline through its points, drawn as one line (the engine's polylines: each corner
+    a single mitred join, never two segments overlapping), back to the first point when it's `closed`.
+*/
+#[derive(Clone, Debug)]
+pub struct Polyline {
+    pub points: Vec<Vector2<f32>>,
+    pub closed: bool,
+    pub round: bool, // its corners joined round (a circle's), not mitred
+}
+
+const CIRCLE_SEGMENTS: usize = 72; // the fewest a circle's drawn with: no facets even big on the screen
+
 // The picture: lines and text on the HUD's tangent plane
 #[derive(Default)]
 pub struct Symbology {
-    pub lines: Vec<[Vector2<f32>; 2]>,
+    pub lines: Vec<Polyline>,
     pub texts: Vec<HudText>,
 }
 
 impl Symbology {
-    fn line(&mut self, from: Vector2<f32>, to: Vector2<f32>) {
-        self.lines.push([from, to]);
+    pub(super) fn line(&mut self, from: Vector2<f32>, to: Vector2<f32>) {
+        self.lines.push(Polyline { points: vec![from, to], closed: false, round: false });
     }
 
-    fn path(&mut self, points: &[Vector2<f32>]) {
-        for pair in points.windows(2) {
-            self.line(pair[0], pair[1]);
+    // Through `points`; one that ends where it starts is a closed loop (its corner there joined too)
+    pub(super) fn path(&mut self, points: &[Vector2<f32>]) {
+        let loops = points.len() > 3 && (points[0] - points[points.len() - 1]).norm() < 1e-6;
+        let points = if loops { &points[..points.len() - 1] } else { points };
+        if points.len() >= 2 {
+            self.lines.push(Polyline { points: points.to_vec(), closed: loops, round: false });
         }
     }
 
@@ -206,28 +327,25 @@ impl Symbology {
         }
     }
 
-    fn circle(&mut self, center: Vector2<f32>, radius: f32, segments: usize) {
-        let points: Vec<Vector2<f32>> = (0..=segments)
+    // `segments` at least CIRCLE_SEGMENTS, its corners joined round: a ring, not a polygon
+    pub(super) fn circle(&mut self, center: Vector2<f32>, radius: f32, segments: usize) {
+        let segments = segments.max(CIRCLE_SEGMENTS);
+        let points: Vec<Vector2<f32>> = (0..segments)
             .map(|step| {
                 let angle = std::f32::consts::TAU * step as f32 / segments as f32;
                 center + Vector2::new(angle.cos(), angle.sin()) * radius
             })
             .collect();
-        self.path(&points);
+        self.lines.push(Polyline { points, closed: true, round: true });
     }
 
-    fn rectangle(&mut self, center: Vector2<f32>, half: Vector2<f32>) {
+    pub(super) fn rectangle(&mut self, center: Vector2<f32>, half: Vector2<f32>) {
         let corner = |x: f32, y: f32| center + Vector2::new(half.x * x, half.y * y);
-        self.path(&[
-            corner(-1.0, -1.0),
-            corner(1.0, -1.0),
-            corner(1.0, 1.0),
-            corner(-1.0, 1.0),
-            corner(-1.0, -1.0),
-        ]);
+        let points = vec![corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
+        self.lines.push(Polyline { points, closed: true, round: false });
     }
 
-    fn text(&mut self, at: Vector2<f32>, text: String, align: Align) {
+    pub(super) fn text(&mut self, at: Vector2<f32>, text: String, align: Align) {
         self.texts.push(HudText {
             at,
             text,
@@ -244,14 +362,20 @@ pub struct Hud {
     pub alow: f32, // ft: the radar altitude below which it warns (the CARA's ALOW, set on the UFC)
     low_altitude: bool, // under the ALOW with the gear up and in the air
     clock: f32,   // s, for the warning's flashing
+    pub gun_pipper: bool, // the gun sight's ring and dot, with the funnel; the F-16's EEGS has only the funnel
+    blink: f32, // s left of blinking
+    gun_rates: Vector3<f32>,    // the rates the gun sight reads, damped
+    gun_velocity: Vector3<f32>, // and the velocity, in the jet's frame
 }
 
 const ALOW_DEFAULT: f32 = 300.0; // ft
 const FLASH_PERIOD: f32 = 0.5; // s: on half of it, off the other half
+// s: how long the gun funnel takes to follow the jet's turning and airflow - longer is steadier, and later
+const GUN_DAMPING: f32 = 0.3;
 
 impl Hud {
     pub fn new(optics: Optics) -> Hud {
-        Hud { optics, max_g: 1.0, alow: ALOW_DEFAULT, low_altitude: false, clock: 0.0 }
+        Hud { optics, max_g: 1.0, alow: ALOW_DEFAULT, low_altitude: false, clock: 0.0, gun_pipper: true, blink: 0.0, gun_rates: Vector3::zeros(), gun_velocity: Vector3::zeros() }
     }
 
     /*
@@ -260,11 +384,11 @@ impl Hud {
         where the up-front controls cover the pane from the seat.
     */
     pub fn f16() -> Hud {
-        Hud::new(Optics {
-            left: -15.0,
-            right: 15.0,
+        let mut hud = Hud::new(Optics {
+            left: -45.0,
+            right: 45.0,
             bottom: -12.8,
-            top: 13.0,
+            top: 45.0,
             glass: vec![
                 Vector3::new(-0.082, 0.844, -6.921), // bottom left
                 Vector3::new(0.085, 0.844, -6.921),  // bottom right
@@ -273,7 +397,9 @@ impl Hud {
                 Vector3::new(-0.034, 1.039, -6.791),
                 Vector3::new(-0.082, 1.029, -6.795), // top left
             ],
-        })
+        });
+        hud.gun_pipper = false;
+        hud
     }
 
     // Every physics step, after the sensors read; `gear_down`: the gear handle (landing, low is the point)
@@ -284,32 +410,183 @@ impl Hud {
             self.max_g = self.max_g.max(sensors.load_factor);
         }
         self.clock = (self.clock + dt) % FLASH_PERIOD;
+        self.blink = (self.blink - dt).max(0.0);
+        // What the gun sight flies its round from, damped: raw, every twitch of the nose is a second of flight long
+        let follow = 1.0 - (-dt / GUN_DAMPING).exp();
+        self.gun_rates += (sensors.rates - self.gun_rates) * follow;
+        self.gun_velocity += (sensors.attitude.inverse() * sensors.velocity - self.gun_velocity) * follow;
         self.low_altitude = !gear_down
             && !sensors.weight_on_wheels
             && sensors.radar_altitude.is_some_and(|height| height * FEET_PER_M < self.alow);
     }
 
+    // `sensors` as the gun sight reads them: the turning and the airflow damped (see GUN_DAMPING)
+    pub fn gun_sensors(&self, sensors: &Sensors) -> Sensors {
+        let mut damped = *sensors;
+        damped.rates = self.gun_rates;
+        damped.velocity = sensors.attitude * self.gun_velocity;
+        damped
+    }
+
+    // Something left the jet (a bomb, a tank): the picture blinks a few times
+    pub fn blink(&mut self) {
+        self.blink = BLINK_SECONDS;
+    }
+
     /*
-        The whole picture, uncut: the glass masks it where it's drawn (see `draw`), so a symbol at its edge is
-        cut there, not dropped. `area`: what shows from the eye (`Optics::visible`), to hold the flight path
-        marker inside.
+        The whole picture, uncut - the NAV page, or with `weapons` one of the weapon pages (see `Page`): the glass
+        masks it where it's drawn (see `draw`), so a symbol at its edge is cut there, not dropped. `area`: what
+        shows from the eye (`Optics::visible`), to hold the flight path marker inside. `gun`: the rounds left in
+        its drum and where they are (gunsight.rs), None without a gun. Bottom left: the page's name, and on the
+        weapon pages what's selected.
     */
-    pub fn symbology(&self, sensors: &Sensors, area: &[Vector2<f32>]) -> Symbology {
+    pub fn symbology(
+        &self,
+        sensors: &Sensors,
+        area: &[Vector2<f32>],
+        weapons: Option<&WeaponSymbols>,
+        gun: Option<&GunCue>,
+    ) -> Symbology {
         let mut picture = Symbology::default();
-        boresight(&mut picture);
-        let path = flight_path(sensors);
-        let marker = on_hud(sensors.attitude.inverse() * path)
-            .map_or(Vector2::zeros(), |marker| clamp_to(area, marker, deg(1.0)));
-        pitch_ladder(&mut picture, sensors, path);
-        flight_path_marker(&mut picture, marker);
-        airspeed_tape(&mut picture, sensors.calibrated_airspeed * KNOTS_PER_MS);
-        altitude_tape(&mut picture, sensors.pressure_altitude * FEET_PER_M);
-        let flash_off = self.low_altitude && self.clock >= FLASH_PERIOD / 2.0;
-        radar_altitude(&mut picture, sensors.radar_altitude.map(|height| height * FEET_PER_M), self.alow, flash_off);
-        heading_tape(&mut picture, sensors.heading);
-        data(&mut picture, sensors, self.max_g);
+        if self.blink > 0.0 && (self.blink / BLINK_PERIOD) as u32 % 2 == 1 {
+            return picture;
+        }
+        let below = TAPE_CENTER - TAPE_HALF;
+        // On every page: the airspeed, the altitude and the Mach under the airspeed. The dogfight page has the
+        // boxed readings alone, without their scales
+        let scales = weapons.is_none_or(|weapons| weapons.page != Page::Dogfight);
+        airspeed_tape(&mut picture, sensors.calibrated_airspeed * KNOTS_PER_MS, scales);
+        altitude_tape(&mut picture, sensors.pressure_altitude * FEET_PER_M, scales);
+        picture.text(at(-10.0, below - 1.5), format!("{:.2}", sensors.mach), Align::Left);
+
+        let Some(weapons) = weapons else {
+            flight_symbols(&mut picture, sensors, area);
+            boresight(&mut picture);
+            let flash_off = self.low_altitude && self.clock >= FLASH_PERIOD / 2.0;
+            radar_altitude(&mut picture, sensors.radar_altitude.map(|height| height * FEET_PER_M), self.alow, flash_off);
+            data(&mut picture, sensors, self.max_g);
+            picture.text(at(-10.0, below - 3.9), "NAV".to_string(), Align::Left);
+            return picture;
+        };
+
+        picture.text(at(-10.5, 6.0), format!("{:.1}", sensors.load_factor), Align::Left);
+        picture.text(at(-10.0, below - 2.7), weapons.page.name().to_string(), Align::Left);
+        if !weapons.status.is_empty() {
+            picture.text(at(-10.0, below - 3.9), weapons.status.clone(), Align::Left);
+        }
+        // The rounds left, when the gun's in use
+        let gun_in_use = weapons.gun_selected || weapons.page == Page::Dogfight;
+        if let Some(gun) = gun.filter(|_| gun_in_use) {
+            picture.text(at(-10.0, below - 5.1), format!("GUN {}", gun.rounds), Align::Left);
+        }
+
+        match weapons.page {
+            Page::Ccip | Page::Strafe => {
+                let marker = flight_symbols(&mut picture, sensors, area);
+                radar_altitude(&mut picture, sensors.radar_altitude.map(|height| height * FEET_PER_M), self.alow, false);
+                pipper_symbols(&mut picture, sensors, area, weapons, marker);
+                return picture;
+            }
+            Page::Radar => {
+                flight_symbols(&mut picture, sensors, area);
+            }
+            Page::Dogfight => {
+                boresight(&mut picture);
+                attitude_arc(&mut picture, sensors);
+            }
+        }
+        weapon_symbols(&mut picture, sensors, area, weapons);
+        if weapons.vertical_scan {
+            vertical_scan(&mut picture);
+        }
+        if let Some(gun) = gun.filter(|_| gun_in_use) {
+            // Locked, where to put the enemy: the pipper at its range
+            let range = weapons.range.map_or(gunsight::DEFAULT_RANGE, |scale| scale.range);
+            let pipper = self.gun_pipper || weapons.gun_locked;
+            gunsight::draw(&mut picture, &gun.impacts, pipper.then_some(range));
+        }
         picture
     }
+}
+
+// The horizon and pitch ladder, the flight path marker and the heading; where the marker is
+fn flight_symbols(picture: &mut Symbology, sensors: &Sensors, area: &[Vector2<f32>]) -> Vector2<f32> {
+    let path = flight_path(sensors);
+    let marker = on_hud(sensors.attitude.inverse() * path)
+        .map_or(Vector2::zeros(), |marker| clamp_to(area, marker, deg(1.0)));
+    pitch_ladder(picture, sensors, path);
+    flight_path_marker(picture, marker);
+    heading_tape(picture, sensors.heading);
+    marker
+}
+
+/*
+    The dogfight page's horizon, the F-16's attitude awareness arc: part of a circle round the boresight on the
+    ground's side, rolling with the jet - half of it flying level, more the further the nose is down, less the
+    further it's up. A tick out from each end.
+*/
+fn attitude_arc(picture: &mut Symbology, sensors: &Sensors) {
+    let up = sensors.attitude.inverse() * Vector3::y();
+    let pitch = (sensors.attitude * -Vector3::z()).y.clamp(-1.0, 1.0).asin();
+    let down = if up.x.hypot(up.y) > 1e-3 { (-up.y).atan2(-up.x) } else { -std::f32::consts::FRAC_PI_2 };
+    let half = std::f32::consts::FRAC_PI_2 - pitch;
+    if half < 0.05 {
+        return;
+    }
+    let radius = scaled(ARC_RADIUS);
+    let way = |angle: f32| Vector2::new(angle.cos(), angle.sin());
+    let points: Vec<Vector2<f32>> = (0..=CIRCLE_SEGMENTS)
+        .map(|step| way(down - half + 2.0 * half * step as f32 / CIRCLE_SEGMENTS as f32) * radius)
+        .collect();
+    picture.lines.push(Polyline { points, closed: false, round: true });
+    for end in [down - half, down + half] {
+        picture.line(way(end) * radius, way(end) * (radius + scaled(1.0)));
+    }
+}
+
+// The vertical lock looking: a dashed line up through the nose over the strip it scans
+fn vertical_scan(picture: &mut Symbology) {
+    let along = |degrees: f32| Vector2::new(0.0, deg(degrees));
+    let gap = 1.5; // degrees either side of the boresight, clear of the cross
+    picture.dashed(along(gap), along(fire_control::VERTICAL_SCAN_UP_DEG.min(30.0)), 12);
+    picture.dashed(along(-gap), along(-fire_control::VERTICAL_SCAN_DOWN_DEG.max(1.5).min(30.0)), 6);
+}
+
+/*
+    The A-G pipper (CCIP) on where the bomb (or the rounds) would hit now, with the fall line to it from the flight
+    path marker. A pipper off the glass is held at its edge, crossed out: the impact point isn't what's under it.
+    Under the altitude: the range and the time to impact.
+*/
+fn pipper_symbols(
+    picture: &mut Symbology,
+    sensors: &Sensors,
+    area: &[Vector2<f32>],
+    weapons: &WeaponSymbols,
+    marker: Vector2<f32>,
+) {
+    let below = TAPE_CENTER - TAPE_HALF;
+    let Some(ccip) = weapons.ccip else { return };
+    // Behind the jet's nose: held at the bottom
+    let place = on_hud(sensors.attitude.inverse() * ccip.direction).unwrap_or_else(|| Vector2::new(0.0, -1.0));
+    let pipper = clamp_to(area, place, scaled(1.0));
+    let radius = scaled(0.7);
+    picture.circle(pipper, radius, 24);
+    picture.circle(pipper, scaled(0.08), 8);
+    if let Some(toward) = (pipper - marker).try_normalize(1e-6) {
+        let start = marker + toward * scaled(0.5);
+        if (pipper - start).dot(&toward) > radius {
+            picture.line(start, pipper - toward * radius);
+        }
+    }
+    if pipper != place {
+        picture.line(pipper - Vector2::new(radius, radius), pipper + Vector2::new(radius, radius));
+        picture.line(pipper + Vector2::new(-radius, radius), pipper + Vector2::new(radius, -radius));
+    }
+    picture.text(
+        at(ALTITUDE_X + 0.3, below - 4.1),
+        format!("{:.1}KM {:.0}S", ccip.range / 1_000.0, ccip.seconds),
+        Align::Left,
+    );
 }
 
 // Where the jet goes, in the world: the INS velocity, or the nose while it barely moves
@@ -371,17 +648,15 @@ fn pitch_ladder(picture: &mut Symbology, sensors: &Sensors, path: Vector3<f32>) 
         // A point on the rung's plane: `along` to the right, `up` along the sky (tangents)
         let point = |along: f32, up: f32| on_hud(to_body * (center + side * along + rise * up));
 
-        let (gap, half) = if step == 0 { (scaled(2.0), scaled(20.0)) } else { (scaled(2.0), scaled(5.0)) };
+        let (gap, half) = if step == 0 { (scaled(2.0), scaled(40.0)) } else { (scaled(2.0), scaled(5.0)) };
         let tick = scaled(0.8) * -elevation.signum(); // toward the horizon
         for hand in [-1.0, 1.0] {
             let (Some(inner), Some(outer)) = (point(hand * gap, 0.0), point(hand * half, 0.0)) else {
                 continue;
             };
             if step == 0 {
-                // The horizon runs wide, but breaks where it would cross the tapes so their numbers stay clear
-                for [from, to] in around_tapes(inner, outer) {
-                    picture.line(from, to);
-                }
+                // The horizon: across the whole glass, unbroken
+                picture.line(inner, outer);
                 continue;
             }
             if elevation > 0.0 {
@@ -407,67 +682,13 @@ fn pitch_ladder(picture: &mut Symbology, sensors: &Sensors, path: Vector3<f32>) 
     }
 }
 
-// Where each tape sits with its numbers, caret and box: (low corner, high corner)
-fn tape_areas() -> [(Vector2<f32>, Vector2<f32>); 2] {
-    let (low, high) = (TAPE_CENTER - TAPE_HALF - 0.5, TAPE_CENTER + TAPE_HALF + 0.5);
-    [
-        (at(AIRSPEED_X - 3.6, low), at(AIRSPEED_X + 0.9, high)),
-        (at(ALTITUDE_X - 0.9, low), at(ALTITUDE_X + 4.0, high)),
-    ]
-}
-
-// A line without the parts that fall on the tapes
-fn around_tapes(from: Vector2<f32>, to: Vector2<f32>) -> Vec<[Vector2<f32>; 2]> {
-    let mut pieces = vec![[from, to]];
-    for (low, high) in tape_areas() {
-        pieces = pieces
-            .into_iter()
-            .flat_map(|[from, to]| outside_box(from, to, low, high))
-            .collect();
-    }
-    pieces
-}
-
-// The parts of a line outside a box: before it goes in and after it comes out
-fn outside_box(
-    from: Vector2<f32>,
-    to: Vector2<f32>,
-    low: Vector2<f32>,
-    high: Vector2<f32>,
-) -> Vec<[Vector2<f32>; 2]> {
-    let delta = to - from;
-    let (mut enter, mut leave) = (0.0_f32, 1.0_f32);
-    for (rate, start, end) in [(delta.x, from.x, (low.x, high.x)), (delta.y, from.y, (low.y, high.y))] {
-        if rate.abs() < 1e-12 {
-            if start < end.0 || start > end.1 {
-                return vec![[from, to]];
-            }
-            continue;
-        }
-        let (a, b) = ((end.0 - start) / rate, (end.1 - start) / rate);
-        enter = enter.max(a.min(b));
-        leave = leave.min(a.max(b));
-    }
-    if enter >= leave {
-        return vec![[from, to]];
-    }
-    let mut pieces = vec![];
-    if enter > 0.0 {
-        pieces.push([from, from + delta * enter]);
-    }
-    if leave < 1.0 {
-        pieces.push([from + delta * leave, to]);
-    }
-    pieces
-}
-
 // Calibrated knots, ±50 kt in view: a tick every 10, a number every 50, the reading boxed at the middle
-fn airspeed_tape(picture: &mut Symbology, knots: f32) {
+fn airspeed_tape(picture: &mut Symbology, knots: f32, scale: bool) {
     let per_knot = (scaled(TAPE_CENTER + TAPE_HALF) - scaled(TAPE_CENTER - TAPE_HALF)) / 100.0;
     let middle = scaled(TAPE_CENTER);
     let x = scaled(AIRSPEED_X);
     let first = ((knots - 50.0) / 10.0).ceil() as i32;
-    for mark in first..=first + 10 {
+    for mark in (first..=first + 10).filter(|_| scale) {
         let value = mark * 10;
         if value < 0 || (value as f32 - knots).abs() > 50.0 {
             continue;
@@ -480,23 +701,25 @@ fn airspeed_tape(picture: &mut Symbology, knots: f32) {
         }
     }
     // The caret pointing at the tape, and the reading in its box
-    picture.path(&[
-        Vector2::new(x + scaled(0.7), middle + scaled(0.3)),
-        Vector2::new(x + scaled(0.15), middle),
-        Vector2::new(x + scaled(0.7), middle - scaled(0.3)),
-    ]);
+    if scale {
+        picture.path(&[
+            Vector2::new(x + scaled(0.7), middle + scaled(0.3)),
+            Vector2::new(x + scaled(0.15), middle),
+            Vector2::new(x + scaled(0.7), middle - scaled(0.3)),
+        ]);
+    }
     let reading = Vector2::new(x - scaled(2.2), middle);
     picture.rectangle(reading, Vector2::new(scaled(1.2), scaled(0.5)));
     picture.text(reading, format!("{:.0}", knots.max(0.0)), Align::Center);
 }
 
 // Feet on 29.92, ±500 ft in view: a tick every 100, a number every 500 ("10,5" for 10,500), the reading boxed
-fn altitude_tape(picture: &mut Symbology, feet: f32) {
+fn altitude_tape(picture: &mut Symbology, feet: f32, scale: bool) {
     let per_foot = (scaled(TAPE_CENTER + TAPE_HALF) - scaled(TAPE_CENTER - TAPE_HALF)) / 1_000.0;
     let middle = scaled(TAPE_CENTER);
     let x = scaled(ALTITUDE_X);
     let first = ((feet - 500.0) / 100.0).ceil() as i32;
-    for mark in first..=first + 10 {
+    for mark in (first..=first + 10).filter(|_| scale) {
         let value = mark * 100;
         if (value as f32 - feet).abs() > 500.0 {
             continue;
@@ -509,11 +732,13 @@ fn altitude_tape(picture: &mut Symbology, feet: f32) {
             picture.text(Vector2::new(x + scaled(0.9), y), label, Align::Left);
         }
     }
-    picture.path(&[
-        Vector2::new(x - scaled(0.7), middle + scaled(0.3)),
-        Vector2::new(x - scaled(0.15), middle),
-        Vector2::new(x - scaled(0.7), middle - scaled(0.3)),
-    ]);
+    if scale {
+        picture.path(&[
+            Vector2::new(x - scaled(0.7), middle + scaled(0.3)),
+            Vector2::new(x - scaled(0.15), middle),
+            Vector2::new(x - scaled(0.7), middle - scaled(0.3)),
+        ]);
+    }
     let reading = Vector2::new(x + scaled(2.4), middle);
     picture.rectangle(reading, Vector2::new(scaled(1.4), scaled(0.5)));
     picture.text(reading, thousands((feet / 10.0).round() as i32 * 10), Align::Center);
@@ -543,7 +768,7 @@ fn radar_altitude(picture: &mut Symbology, feet: Option<f32>, alow: f32, flash_o
 }
 
 // "10,520"
-fn thousands(value: i32) -> String {
+pub(super) fn thousands(value: i32) -> String {
     let digits = value.abs().to_string();
     let mut grouped = String::new();
     for (index, digit) in digits.chars().enumerate() {
@@ -590,16 +815,120 @@ fn heading_tape(picture: &mut Symbology, heading: f32) {
 fn data(picture: &mut Symbology, sensors: &Sensors, max_g: f32) {
     picture.text(at(-10.5, 6.0), format!("{:.1}", sensors.load_factor), Align::Left);
     let below = TAPE_CENTER - TAPE_HALF;
-    picture.text(at(-10.0, below - 1.5), format!("{:.2}", sensors.mach), Align::Left);
     picture.text(at(-10.0, below - 2.7), format!("{:.1}", max_g), Align::Left);
+}
+
+// The weapon line, the seeker's diamond or lock box, the range scale (see the module doc)
+fn weapon_symbols(picture: &mut Symbology, sensors: &Sensors, area: &[Vector2<f32>], weapons: &WeaponSymbols) {
+    let below = TAPE_CENTER - TAPE_HALF;
+    let to_body = sensors.attitude.inverse();
+    match weapons.seeker {
+        Some(SeekerMark::Diamond(direction)) if weapons.page == Page::Dogfight => {
+            // Not while the vertical lock's line is up
+            if let Some(center) = on_hud(to_body * direction).filter(|_| !weapons.vertical_scan) {
+                let half = scaled(DIAMOND_HALF);
+                picture.line(center - Vector2::new(half, 0.0), center + Vector2::new(half, 0.0));
+                picture.line(center - Vector2::new(0.0, half), center + Vector2::new(0.0, half));
+            }
+        }
+        Some(SeekerMark::Diamond(direction)) => {
+            if let Some(center) = on_hud(to_body * direction) {
+                let half = scaled(DIAMOND_HALF);
+                picture.path(&[
+                    center + Vector2::new(0.0, half),
+                    center + Vector2::new(half, 0.0),
+                    center + Vector2::new(0.0, -half),
+                    center + Vector2::new(-half, 0.0),
+                    center + Vector2::new(0.0, half),
+                ]);
+            }
+        }
+        Some(SeekerMark::Locked(direction)) => {
+            let body = to_body * direction;
+            let half = scaled(LOCK_BOX_HALF);
+            match on_hud(body).filter(|center| clamp_to(area, *center, half) == *center) {
+                Some(center) => picture.rectangle(center, Vector2::new(half, half)),
+                None => lock_arrow(picture, area, Vector2::new(body.x, body.y)),
+            }
+        }
+        None => {}
+    }
+
+    if let Some(scale) = weapons.range {
+        // On the dogfight page where the altitude's scale would be, inside its reading
+        let x = scaled(if weapons.page == Page::Dogfight { ALTITUDE_X } else { RANGE_SCALE_X });
+        let (bottom, top) = (scaled(below), scaled(TAPE_CENTER + TAPE_HALF));
+        let height = |range: f32| bottom + (range / scale.top.max(1.0)).clamp(0.0, 1.0) * (top - bottom);
+        picture.line(Vector2::new(x, bottom), Vector2::new(x, top));
+        for range in [scale.min_range, scale.max_range] {
+            let y = height(range);
+            picture.line(Vector2::new(x, y), Vector2::new(x + scaled(LONG_TICK), y));
+        }
+        // The caret, pointing at the line from the right
+        let y = height(scale.range);
+        let tip = Vector2::new(x + scaled(0.15), y);
+        let (upper, lower) = (
+            Vector2::new(x + scaled(0.9), y + scaled(0.4)),
+            Vector2::new(x + scaled(0.9), y - scaled(0.4)),
+        );
+        picture.path(&[upper, tip, lower]);
+        if scale.in_range {
+            picture.line(upper, lower);
+        }
+    }
+}
+
+// A target off the HUD: an arrow just inside its edge, the way to turn to it
+pub(super) fn lock_arrow(picture: &mut Symbology, area: &[Vector2<f32>], way: Vector2<f32>) {
+    let Some(way) = way.try_normalize(1e-6) else { return };
+    let center = clamp_to(area, way * 10.0, deg(3.0));
+    let across = Vector2::new(-way.y, way.x);
+    let (length, half_width) = (scaled(1.4), scaled(0.7));
+    let tip = center + way * length / 2.0;
+    let base = center - way * length / 2.0;
+    picture.path(&[tip, base + across * half_width, base - across * half_width, tip]);
+}
+
+/*
+    A polyline's segments as the engine's line instances: each knows the points before and after it, so every corner
+    is one join - round (`round`), or mitred (bevelled by the shader where it'd spike too far); the open ends are
+    square.
+*/
+pub(crate) fn polyline(points: &[[f32; 3]], closed: bool, round: bool, color: [f32; 4], width: f32) -> Vec<LineInstance> {
+    let join = if round { LineInstance::JOIN_ROUND } else { LineInstance::JOIN_MITER };
+    let count = points.len();
+    if count < 2 {
+        return vec![];
+    }
+    let closed = closed && count >= 3;
+    let segments = if closed { count } else { count - 1 };
+    (0..segments)
+        .map(|index| {
+            let (from, to) = (index, (index + 1) % count);
+            let before = if closed { Some((from + count - 1) % count) } else { from.checked_sub(1) };
+            let after = if closed { Some((to + 1) % count) } else { (to + 1 < count).then_some(to + 1) };
+            LineInstance {
+                prev: before.map_or(points[from], |index| points[index]),
+                start: points[from],
+                end: points[to],
+                next: after.map_or(points[to], |index| points[index]),
+                color,
+                width,
+                ends: [
+                    if before.is_some() { join } else { LineInstance::CAP_SQUARE },
+                    if after.is_some() { join } else { LineInstance::CAP_SQUARE },
+                ],
+            }
+        })
+        .collect()
 }
 
 // Empties the HUD's sets: nothing shows unless it's drawn again this frame
 pub fn clear(app: &mut App) {
-    if let Some(lines) = app.renderer.render_sets.get_lines_mut(HUD_LINES) {
+    if let Some(lines) = app.visuals.render_sets.get_lines_mut(HUD_LINES) {
         lines.dynamic.clear();
     }
-    if let Some(text) = app.renderer.render_sets.get_text_mut(HUD_TEXT) {
+    if let Some(text) = app.visuals.render_sets.get_text_mut(HUD_TEXT) {
         text.clear();
     }
 }
@@ -633,26 +962,37 @@ pub fn draw(app: &mut App, picture: &Symbology, area: &[Vector2<f32>], view: &Vi
         return;
     };
     let Some(mask) = convex_mask(&outline, 0.0) else { return };
+    let width = line_width(app, view.fovy);
+    collimated(app, picture, (HUD_LINES, HUD_TEXT), Some(mask), view.eye, attitude, COLOR, width);
+}
 
-    let eye = view.eye;
-    let world = |point: Vector2<f32>| {
-        eye + attitude * Vector3::new(point.x, point.y, -1.0).normalize() * COLLIMATION
-    };
+/*
+    A picture at infinity, into the `sets` (lines, text: in the world) - masked to `mask` on the screen, or not
+    at all: each place on it is a direction (x, y, -1) in `frame` (the jet's for the HUD, the head's for the
+    helmet), drawn `COLLIMATION` meters from the eye along it.
+*/
+pub(super) fn collimated(
+    app: &mut App,
+    picture: &Symbology,
+    sets: (&str, &str),
+    mask: Option<Vec<[f32; 3]>>,
+    eye: Vector3<f32>,
+    frame: UnitQuaternion<f32>,
+    color: [f32; 4],
+    width: f32,
+) {
+    let world = |point: Vector2<f32>| eye + frame * Vector3::new(point.x, point.y, -1.0).normalize() * COLLIMATION;
 
-    if let Some(lines) = app.renderer.render_sets.get_lines_mut(HUD_LINES) {
-        lines.mask = Some(mask.clone());
-        for [from, to] in &picture.lines {
-            lines.dynamic.push(LineInstance {
-                start: world(*from).into(),
-                end: world(*to).into(),
-                color: COLOR,
-                width: LINE_WIDTH,
-            });
+    if let Some(lines) = app.visuals.render_sets.get_lines_mut(sets.0) {
+        lines.mask = mask.clone();
+        for line in &picture.lines {
+            let points: Vec<[f32; 3]> = line.points.iter().map(|point| world(*point).into()).collect();
+            lines.dynamic.extend(polyline(&points, line.closed, line.round, color, width));
         }
     }
 
-    if let Some(text) = app.renderer.render_sets.get_text_mut(HUD_TEXT) {
-        text.mask = Some(mask);
+    if let Some(text) = app.visuals.render_sets.get_text_mut(sets.1) {
+        text.mask = mask;
         for label in &picture.texts {
             let size = scaled(label.size);
             let along = Vector2::new(label.tilt.cos(), label.tilt.sin());
@@ -662,14 +1002,9 @@ pub fn draw(app: &mut App, picture: &Symbology, area: &[Vector2<f32>], view: &Vi
                 Align::Center => label.at,
                 Align::Right => label.at - along * half_width,
             };
-            let right = attitude * Vector3::new(along.x, along.y, 0.0);
-            let up = attitude * Vector3::new(-along.y, along.x, 0.0);
-            text.push(
-                &label.text,
-                HUD_FONT,
-                TextFrame::world(world(center), right, up, size * COLLIMATION),
-                COLOR,
-            );
+            let right = frame * Vector3::new(along.x, along.y, 0.0);
+            let up = frame * Vector3::new(-along.y, along.x, 0.0);
+            text.push(&label.text, HUD_FONT, TextFrame::world(world(center), right, up, size * COLLIMATION), color);
         }
     }
 }

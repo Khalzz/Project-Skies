@@ -1,0 +1,777 @@
+   Compiling pankarta-software v0.1.0 (C:\Users\Khals\OneDrive\Desktop\Pankarta-Software)
+   Compiling project-skies v0.1.0 (C:\Users\Khals\OneDrive\Desktop\Project-Skies)
+warning: unused import: `pankarta_software::rendering::render_sets::RenderSets`
+  --> src\frame_plans.rs:13:5
+   |
+13 | use pankarta_software::rendering::render_sets::RenderSets;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `pankarta_software::rendering::shader_library::Overlay`
+  --> src\frame_plans.rs:14:5
+   |
+14 | use pankarta_software::rendering::shader_library::Overlay;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `app::App` and `rendering::gizmos::Icon`
+  --> src\prefabs\aircraft\airframe\wings\surface.rs:72:5
+   |
+72 |     app::App, rendering::gizmos::Icon, scene_manager::node::properties::Model,
+   |     ^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unnecessary parentheses around assigned value
+ --> src\prefabs\aircraft\flight_controls\controls\stick.rs:9:23
+  |
+9 |         self.pitch += (pitch - self.pitch);
+  |                       ^                  ^
+  |
+  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+  |
+9 -         self.pitch += (pitch - self.pitch);
+9 +         self.pitch += pitch - self.pitch;
+  |
+
+warning: unnecessary parentheses around assigned value
+  --> src\prefabs\aircraft\flight_controls\controls\stick.rs:10:22
+   |
+10 |         self.roll += (roll - self.roll);
+   |                      ^                ^
+   |
+help: remove these parentheses
+   |
+10 -         self.roll += (roll - self.roll);
+10 +         self.roll += roll - self.roll;
+   |
+
+warning: unused imports: `KeyCode` and `SDL_Keycode`
+  --> src\prefabs\ground_unit\air_defense\radar.rs:16:17
+   |
+16 | use sdl2::sys::{KeyCode, SDL_Keycode};
+   |                 ^^^^^^^  ^^^^^^^^^^^
+
+warning: unused import: `crate::ext::ui_layers::GameUi`
+ --> src\prefabs\plane\plane.rs:7:5
+  |
+7 | use crate::ext::ui_layers::GameUi;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::prefabs::plane::utils`
+ --> src\prefabs\plane\flight_system.rs:2:5
+  |
+2 | use crate::prefabs::plane::utils;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `clamp`
+ --> src\prefabs\plane\flight_system.rs:3:16
+  |
+3 | use nalgebra::{clamp, Vector3};
+  |                ^^^^^
+
+warning: unused import: `self`
+  --> src\prefabs\plane\quick_list.rs:15:29
+   |
+15 | use crate::ext::ui_layers::{self, GameUi};
+   |                             ^^^^
+
+warning: unused import: `pankarta_software::rendering::ui::ui::Ui`
+  --> src\prefabs\plane\quick_list.rs:19:5
+   |
+19 | use pankarta_software::rendering::ui::ui::Ui;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `self`
+  --> src\prefabs\plane\quick_menu.rs:17:29
+   |
+17 | use crate::ext::ui_layers::{self, GameUi};
+   |                             ^^^^
+
+warning: unused import: `pankarta_software::rendering::ui::ui::Ui`
+  --> src\prefabs\plane\quick_menu.rs:21:5
+   |
+21 | use pankarta_software::rendering::ui::ui::Ui;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `self`
+  --> src\scenes\main_menu\rebind_modal.rs:36:29
+   |
+36 | use crate::ext::ui_layers::{self, GameUi};
+   |                             ^^^^
+
+warning: unused import: `crate::ext::input::InputExt`
+  --> src\scenes\main_menu\rebind_modal.rs:40:5
+   |
+40 | use crate::ext::input::InputExt;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::ext::input::InputExt`
+ --> src\scenes\main_menu\ui.rs:8:5
+  |
+8 | use crate::ext::input::InputExt;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `self`
+  --> src\scenes\play_old\animation_tracks.rs:13:29
+   |
+13 | use crate::ext::ui_layers::{self, GameUi};
+   |                             ^^^^
+
+warning: unused import: `pankarta_software::app::App`
+  --> src\scenes\play_old\animation_tracks.rs:15:5
+   |
+15 | use pankarta_software::app::App;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type `flight_manager` should have an upper camel case name
+   --> src\scenes\play_old\flight_manager.rs:205:12
+    |
+205 | pub struct flight_manager {
+    |            ^^^^^^^^^^^^^^ help: convert the identifier to upper camel case: `FlightManager`
+    |
+    = note: `#[warn(non_camel_case_types)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: unused import: `f32::consts::PI`
+  --> src\scenes\play_old.rs:37:5
+   |
+37 |     f32::consts::PI,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `AircraftEvent`
+  --> src\scenes\play_old.rs:66:20
+   |
+66 |         messages::{AircraftEvent, AircraftState},
+   |                    ^^^^^^^^^^^^^
+
+warning: unused import: `crate::ext::input::InputExt`
+  --> src\scenes\play_old.rs:71:5
+   |
+71 | use crate::ext::input::InputExt;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `UiNodeContent`
+  --> src\scenes\play_old.rs:99:46
+   |
+99 | use pankarta_software::ui::ui_node::{UiNode, UiNodeContent};
+   |                                              ^^^^^^^^^^^^^
+
+warning: unused import: `crate::prefabs::camera`
+  --> src\scenes\play\scene.rs:11:5
+   |
+11 | use crate::prefabs::camera;
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `sdl2::sys::KeyCode`
+  --> src\scenes\play\scene.rs:27:5
+   |
+27 | use sdl2::sys::KeyCode;
+   |     ^^^^^^^^^^^^^^^^^^
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:782:43
+    |
+782 |                         egui::Stroke::new(1.5, egui::Color32::GRAY),
+    |                                           ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+    = note: `#[warn(float_literal_f32_fallback)]` (part of `#[warn(future_incompatible)]`) on by default
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:789:43
+    |
+789 |                         egui::Stroke::new(1.0, egui::Color32::DARK_GRAY),
+    |                                           ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:796:43
+    |
+796 |                         egui::Stroke::new(1.0, egui::Color32::DARK_GRAY),
+    |                                           ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:830:43
+    |
+830 |                         egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 220, 60)),
+    |                                           ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:905:46
+    |
+905 |                 let grid = egui::Stroke::new(1.0, egui::Color32::DARK_GRAY);
+    |                                              ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:912:73
+    |
+912 |                 painter.circle_stroke(center, radius, egui::Stroke::new(1.5, egui::Color32::GRAY));
+    |                                                                         ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:969:71
+    |
+969 |                 painter.line_segment([center, dot], egui::Stroke::new(1.0, red));
+    |                                                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:971:71
+    |
+971 |                     painter.circle_stroke(dot, 6.0, egui::Stroke::new(2.0, red));
+    |                                                                       ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\debug_tools\overlay.rs:989:39
+    |
+989 |                     egui::Stroke::new(1.5, egui::Color32::GRAY),
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1015:43
+     |
+1015 |                         egui::Stroke::new(1.0, egui::Color32::GRAY),
+     |                                           ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1085:81
+     |
+1085 | ...                   painter.rect_stroke(outline, 2.0, egui::Stroke::new(1.0, egui::Color32::GRAY), egui::StrokeKind::Inside);
+     |                                                                           ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1106:83
+     |
+1106 | ...                   painter.rect_stroke(strip, 1.0, egui::Stroke::new(1.0, egui::Color32::WHITE), egui::StrokeKind::Inside);
+     |                                                                         ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1175:36
+     |
+1175 | ...                   .width(1.5),
+     |                              ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\debug_tools\overlay.rs:1276:126
+     |
+1276 | ...                   plot_ui.points(egui_plot::Points::new("Recent flight", egui_plot::PlotPoints::from(dots)).radius(2.0));
+     |                                                                                                                        ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:485:122
+    |
+485 | ...uler.bottom())], egui::Stroke::new(1.0, visuals.weak_text_color()));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:523:65
+    |
+523 | ...   painter.rect_stroke(bar, 4.0, egui::Stroke::new(1.0, if lit { SELECTED_COLOR } else { PATH_COLOR }), egui::StrokeKind::Inside);
+    |                                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:529:132
+    |
+529 | ...ottom() - 1.0)], egui::Stroke::new(1.0, SELECTED_COLOR.gamma_multiply(0.7)));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:536:129
+    |
+536 | ...ottom() - 1.0)], egui::Stroke::new(2.0, PLAYHEAD_COLOR.gamma_multiply(0.8)));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:582:94
+    |
+582 | ...sition::Smooth { egui::Stroke::new(3.0, CAMERA_COLOR.gamma_multiply(0.8)) } else { egui::Stroke::new(1.0, CAMERA_COLOR.gamma_mul...
+    |                                       ^^^ help: explicitly specify the type as `f32`: `3.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:582:160
+    |
+582 | ...y(0.8)) } else { egui::Stroke::new(1.0, CAMERA_COLOR.gamma_multiply(0.35)) };
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:586:119
+    |
+586 | ...of(length), y)], egui::Stroke::new(1.0, CAMERA_COLOR.gamma_multiply(0.35)));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:597:98
+    |
+597 |                         painter.add(egui::Shape::convex_polygon(points, color, egui::Stroke::new(1.0, Color32::BLACK)));
+    |                                                                                                  ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:600:83
+    |
+600 |                         painter.circle(center, KEY_SIZE, color, egui::Stroke::new(1.0, Color32::BLACK));
+    |                                                                                   ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:643:121
+    |
+643 | ...ead_x, bottom)], egui::Stroke::new(1.5, PLAYHEAD_COLOR));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor\timeline.rs:644:105
+    |
+644 | ...s2(x0, bottom)], egui::Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\editor\flight_editor.rs:376:9
+    |
+376 |         1.0,
+    |         ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:1808:66
+     |
+1808 |             painter.circle_stroke(center, 4.0, egui::Stroke::new(1.5, color));
+     |                                                                  ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:1816:76
+     |
+1816 |             painter.line_segment([points[0], points[1]], egui::Stroke::new(1.5, color));
+     |                                                                            ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:1817:76
+     |
+1817 |             painter.line_segment([points[1], points[2]], egui::Stroke::new(1.5, color));
+     |                                                                            ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:1903:40
+     |
+1903 |         let stroke = egui::Stroke::new(1.0, visuals.weak_text_color().gamma_multiply(0.5));
+     |                                        ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> src\scenes\play_old\editor\flight_editor.rs:2009:13
+     |
+2009 |             1.0,
+     |             ^^^ help: explicitly specify the type as `f32`: `1.0_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\tactical_ui.rs:522:83
+    |
+522 |             ui.painter().hline(grid.response.rect.x_range(), y, egui::Stroke::new(2.0, NEXT_POINT_COLOR));
+    |                                                                                   ^^^ help: explicitly specify the type as `f32`: `2.0_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\tactical_ui.rs:575:124
+    |
+575 | ...ht() - 2.0, y)], egui::Stroke::new(1.5, color));
+    |                                       ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+   --> src\scenes\play_old\tactical_ui.rs:594:36
+    |
+594 |     let stroke = egui::Stroke::new(1.5, color);
+    |                                    ^^^ help: explicitly specify the type as `f32`: `1.5_f32`
+    |
+    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: unused variable: `ease`
+ --> src\prefabs\aircraft\flight_controls\controls\stick.rs:8:13
+  |
+8 |         let ease = (dt * 6.0).min(1.0);
+  |             ^^^^ help: if this is intentional, prefix it with an underscore: `_ease`
+  |
+  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `app`
+  --> src\scenes\main_menu\rebind_modal.rs:88:43
+   |
+88 | fn set_bind_display(ui: &mut impl GameUi, app: &mut App, text: &str, color: UiColor) {
+   |                                           ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\rebind_modal.rs:260:14
+    |
+260 | pub fn build(app: &mut App) -> UiNode {
+    |              ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+  --> src\scenes\main_menu\ui.rs:53:37
+   |
+53 | fn show_panel(ui: &mut impl GameUi, app: &mut App, id: &str) {
+   |                                     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+  --> src\scenes\main_menu\ui.rs:77:48
+   |
+77 | fn open_settings_section(ui: &mut impl GameUi, app: &mut App, id: &str) {
+   |                                                ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:106:5
+    |
+106 |     app: &mut App,
+    |     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:416:17
+    |
+416 | fn settings_row(app: &mut App, name: &str) -> UiNode {
+    |                 ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:468:24
+    |
+468 | fn head_tracking_value(app: &mut App, selected: HeadTrackingSource) -> UiNode {
+    |                        ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:527:17
+    |
+527 | fn retry_button(app: &mut App) -> UiNode {
+    |                 ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:581:48
+    |
+581 | fn refresh_head_tracking(ui: &mut impl GameUi, app: &mut App) {
+    |                                                ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:881:30
+    |
+881 | fn controller_action_buttons(app: &mut App) -> UiNode {
+    |                              ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\main_menu\ui.rs:922:53
+    |
+922 | fn paint_controller_selection(ui: &mut impl GameUi, app: &mut App) {
+    |                                                     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+    --> src\scenes\main_menu\ui.rs:1062:37
+     |
+1062 | fn show_level(ui: &mut impl GameUi, app: &mut App, id: &str) {
+     |                                     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `ui`
+    --> src\scenes\main_menu\ui.rs:1212:49
+     |
+1212 |                     footer_button(app, "Play", |ui, app| {
+     |                                                 ^^ help: if this is intentional, prefix it with an underscore: `_ui`
+
+warning: unused variable: `app`
+    --> src\scenes\main_menu\ui.rs:1232:5
+     |
+1232 |     app: &mut App,
+     |     ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unreachable pattern
+   --> src\scenes\play_old\event_handling.rs:114:21
+    |
+111 |                     EventType::PlayAudio(audio_file) => {
+    |                     -------------------------------- matches all the relevant values
+...
+114 |                     _ => {
+    |                     ^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `app`
+   --> src\scenes\play_old\hud.rs:619:59
+    |
+619 |     pub(super) fn sync_hud_boot(&mut self, scene: &Scene, app: &mut App, was_hiding_hud: bool) {
+    |                                                           ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `app`
+   --> src\scenes\play_old\hud.rs:663:54
+    |
+663 |     pub(super) fn hide_hud(&self, scene: &mut Scene, app: &mut App) {
+    |                                                      ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `ui_delta_time`
+    --> src\scenes\play_old\hud.rs:2343:17
+     |
+2343 |             let ui_delta_time = ui_elapsed.as_secs_f32();
+     |                 ^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_ui_delta_time`
+
+warning: unused variable: `app`
+  --> src\scenes\play_old\pilot_view.rs:70:65
+   |
+70 |     pub(super) fn update_g_vision(&mut self, scene: &mut Scene, app: &mut App) {
+   |                                                                 ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+
+warning: unused variable: `mouse_free`
+   --> src\scenes\play_old.rs:755:25
+    |
+755 |                     let mouse_free = self.mouse_free();
+    |                         ^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_mouse_free`
+
+warning: variable does not need to be mutable
+   --> src\scenes\play\scene.rs:245:13
+    |
+245 |         let mut flight_manager = FlightManager::new();
+    |             ----^^^^^^^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `alert_state` and `time_alert` are never read
+   --> src\scenes\play_old.rs:103:5
+    |
+102 | pub struct BlinkingAlert {
+    |            ------------- fields in this struct
+103 |     alert_state: bool,
+    |     ^^^^^^^^^^^
+104 |     time_alert: f32,
+    |     ^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `map_to_range` is never used
+    --> src\scenes\play_old\hud.rs:2449:19
+     |
+ 609 | impl PlayOld {
+     | ------------ associated function in this implementation
+...
+2449 |     pub(super) fn map_to_range(
+     |                   ^^^^^^^^^^^^
+
+warning: unused `std::result::Result` that must be used
+   --> src\scenes\play\scene.rs:242:9
+    |
+242 |         scene.spawn_node(app, Camera::new(&player).prefab(scene));
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+242 |         let _ = scene.spawn_node(app, Camera::new(&player).prefab(scene));
+    |         +++++++
+
+warning: `project-skies` (bin "project-skies") generated 84 warnings (run `cargo fix --bin "project-skies" -p project-skies` to apply 79 suggestions)
+    Finished `release` profile [optimized] target(s) in 23.99s
+     Running `target\release\project-skies.exe play`
+[    0.645s info  pankarta_software] drawing with DirectX 12 on AMD  Radeon RX 7800 XT (driver: 32.0.32029.2010 )
+[    0.645s warn  wgpu_core] Missing downlevel flags: DownlevelFlags(VERTEX_AND_INSTANCE_INDEX_RESPECTS_RESPECTIVE_FIRST_VALUE_IN_INDIRECT_DRAW)
+The underlying API or device in use does not support enough features to be a fully compliant implementation of WebGPU. A subset of the features can still be used. If you are running this program on native and not in a browser and wish to limit the features you use to the supported subset, call Adapter::downlevel_properties or Device::downlevel_properties to get a listing of the features the current platform supports.
+[    0.645s warn  wgpu_core] DownlevelCapabilities {
+    flags: DownlevelFlags(
+        COMPUTE_SHADERS | FRAGMENT_WRITABLE_STORAGE | INDIRECT_EXECUTION | BASE_VERTEX | READ_ONLY_DEPTH_STENCIL | NON_POWER_OF_TWO_MIPMAPPED_TEXTURES | CUBE_ARRAY_TEXTURES | COMPARISON_SAMPLERS | INDEPENDENT_BLEND | VERTEX_STORAGE | ANISOTROPIC_FILTERING | FRAGMENT_STORAGE | MULTISAMPLED_SHADING | DEPTH_TEXTURE_AND_BUFFER_COPIES | WEBGPU_TEXTURE_FORMAT_SUPPORT | BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED | UNRESTRICTED_INDEX_BUFFER | FULL_DRAW_INDEX_UINT32 | DEPTH_BIAS_CLAMP | VIEW_FORMATS | UNRESTRICTED_EXTERNAL_TEXTURE_COPIES | SURFACE_VIEW_FORMATS | NONBLOCKING_QUERY_RESOLVE,
+    ),
+    limits: DownlevelLimits,
+    shader_model: Sm5,
+}
+[    0.683s info  pankarta_software] surface: 800x600, Bgra8UnormSrgb, AutoVsync of [Mailbox, Fifo, Immediate]
+[    1.019s warn  egui_wgpu] Detected a linear (sRGBA aware) framebuffer Bgra8UnormSrgb. egui prefers Rgba8Unorm or Bgra8Unorm
+Drawing with DirectX 12
+[    1.126s info  pankarta_software] drawing at 1920x1080, Fullscreen
+[    1.148s info  pankarta_software] running: 1920x1080, Fullscreen
+Joystick connected: TECS MODERN THROTTLE STANDARD STEM (8 axes, 128 buttons, 1 hats)
+Joystick connected: Keychron Q1 HE (6 axes, 16 buttons, 0 hats)
+[    1.316s warn  fontdb] Failed to load a font face 0 from 'C:\WINDOWS\Fonts\mstmc.ttf' cause malformed font.
+[load play] Model models/Maps/isla de pascua/map_gltf/map.gltf: 1350 ms
+[load play] Model models/Maps/isla de pascua/trees_merged.glb: 49 ms
+[load play] Model mesh:OceanSurface: 0 ms
+[load play] Model planes/f16/model/f16.glb: 372 ms
+[load play] Model models/Windsock/windsock.glb: 0 ms
+[load play] Model engine:cylinder_shape:8: 0 ms
+[load play] Model engine:cube: 0 ms
+[load play] Model engine:cylinder: 0 ms
+[load play] Model weapons/missiles/aim-9x/model/aim-9.glb: 242 ms
+[load play] Model engine:profile_shape:16:0:0.068:0:0:1:1,0.53000003:0.255:0:0:1:1,1.166:0.34:0:0:1:1,3.71:0.34:0:0:1:1,4.664:0.221:0:0:1:1,5.3:0:0:0:1:1: 0 ms
+[load play] Model mesh:vapor [4.85, 1.28, 4.5, 38.3] [0.0, 0.25, -4.77] [-1.0, -0.0, -0.0]: 0 ms
+[load play] Model mesh:vapor [4.85, 1.28, 4.5, 38.3] [0.0, 0.25, -4.77] [1.0, 0.0, 0.0]: 0 ms
+[load play] Model mesh:vapor cone Cone { front: -5.07, back: 0.9799999, middle: 0.25, radius: 4.9500003 }: 0 ms
+[load play] Collider models/Maps/isla de pascua/map_gltf/map.gltf: 16 ms
+[load play] background load done in 2031 ms - slowest:
+[load play]      1350 ms  Model models/Maps/isla de pascua/map_gltf/map.gltf
+[load play]       372 ms  Model planes/f16/model/f16.glb
+[load play]       242 ms  Model weapons/missiles/aim-9x/model/aim-9.glb
+[load play]        49 ms  Model models/Maps/isla de pascua/trees_merged.glb
+[load play]        16 ms  Collider models/Maps/isla de pascua/map_gltf/map.gltf
+[load play] starting the scene: 36 ms
+[    6.953s warn  pankarta_software] slow frame: 3554.2 ms, usually 7.4 ms
+[    6.953s debug pankarta_software] 34 fps | shadow maps: 4 still ones redrawn, 4 restored | materials: 2 full setups, 0 value writes | draw lists: 2 recorded | frames: 1 slow, 0 skipped (surface out of date)
+[    6.953s debug pankarta_software] cpu ms/frame: frame 29.074 | sync instances 0.027 | instance buffers 0.002 | particles 0.000 | ui 0.008
+[    6.953s debug pankarta_software] cpu sections ms/frame: input + window events 0.781 | wait for screen 5.123 | instance upload 0.001 | rec materials + draw list 28.845 | rec culling 0.000 | rec shadows 0.007 | rec Scene "opaque" 0.066 | rec Scene "transparent" 0.001 | rec Particles 0.000 | rec Fullscreen "engine/blit" 0.036 | rec 3D nodes 0.000 | rec 2D nodes 0.001 | rec UI (All) 0.001 | record passes 29.059 | submit 0.163 | present 0.160 | inst hash meshes 0.001 | inst gather 0.001 | inst runs 0.000 | lighting 0.092 | shader watch 0.000 | splashes 0.000 | aircraft physics 0.002 | physics + fixed updates 0.050 | play update 0.000 | aircraft update 0.001 | updates 0.007 | late update + hierarchy 0.000 | hud 0.012 | play after cameras 0.013 | after cameras 0.013 | rec Copy depth 0.000 | rec Scene "water" 0.000 | rec Custom "aerial_perspective" 0.091 | rec Target "hud" 0.001 | rec Lines "hud_lines" 0.001 | rec Text "hud_text" 0.001 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.001 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000
+[    6.953s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.000 | shadows 0.000 | Scene "opaque" 0.021 | Scene "transparent" 0.000 | Particles 0.000 | Fullscreen "engine/blit" 0.028 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.000
+[    6.953s debug pankarta_software] gpu ms/frame (sampled): opaque 0.015
+[    7.957s debug pankarta_software] 165 fps | shadow maps: 6 still ones redrawn, 664 restored | materials: 1 full setups, 165 value writes | draw lists: 1 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[    7.957s debug pankarta_software] cpu ms/frame: frame 6.052 | sync instances 0.301 | instance buffers 0.066 | particles 0.077 | ui 0.063
+[    7.958s debug pankarta_software] cpu sections ms/frame: input + window events 0.014 | splashes 0.003 | aircraft physics 0.029 | physics + fixed updates 0.138 | play update 0.011 | aircraft update 0.023 | updates 0.125 | late update + hierarchy 0.017 | hud 0.033 | play after cameras 0.043 | after cameras 0.043 | inst hash meshes 0.023 | inst gather 0.022 | inst runs 0.020 | lighting 0.056 | shader watch 0.002 | wait for screen 3.730 | instance upload 0.017 | rec materials + draw list 0.126 | rec culling 0.001 | rec shadows 0.683 | rec Scene "opaque" 0.144 | rec Copy depth 0.006 | rec Scene "water" 0.017 | rec Custom "aerial_perspective" 0.058 | rec Scene "transparent" 0.020 | rec Particles 0.000 | rec Target "hud" 0.012 | rec Lines "hud_lines" 0.039 | rec Text "hud_text" 0.034 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.016 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.016 | record passes 1.181 | submit 0.071 | present 0.047
+[    7.958s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.011 | shadows 1.347 | Scene "opaque" 0.289 | Copy depth 0.025 | Scene "water" 0.033 | Custom "aerial_perspective" 0.079 | Scene "transparent" 0.022 | Particles 0.000 | Target "hud" 0.008 | Lines "hud_lines" 0.010 | Text "hud_text" 0.007 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.026 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.006
+[    7.958s debug pankarta_software] gpu ms/frame (sampled): opaque 0.283
+[    8.963s debug pankarta_software] 165 fps | shadow maps: 4 still ones redrawn, 664 restored | materials: 0 full setups, 166 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[    8.963s debug pankarta_software] cpu ms/frame: frame 6.059 | sync instances 0.261 | instance buffers 0.066 | particles 0.082 | ui 0.063
+[    8.963s debug pankarta_software] cpu sections ms/frame: input + window events 0.014 | splashes 0.003 | aircraft physics 0.028 | physics + fixed updates 0.133 | play update 0.011 | aircraft update 0.022 | updates 0.073 | late update + hierarchy 0.018 | hud 0.032 | play after cameras 0.043 | after cameras 0.043 | inst hash meshes 0.022 | inst gather 0.023 | inst runs 0.019 | lighting 0.060 | shader watch 0.002 | wait for screen 3.870 | instance upload 0.017 | rec materials + draw list 0.125 | rec culling 0.001 | rec shadows 0.673 | rec Scene "opaque" 0.141 | rec Copy depth 0.005 | rec Scene "water" 0.015 | rec Custom "aerial_perspective" 0.050 | rec Scene "transparent" 0.019 | rec Particles 0.000 | rec Target "hud" 0.010 | rec Lines "hud_lines" 0.037 | rec Text "hud_text" 0.033 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.012 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.014 | record passes 1.146 | submit 0.065 | present 0.046
+[    8.963s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.011 | shadows 1.330 | Scene "opaque" 0.288 | Copy depth 0.025 | Scene "water" 0.033 | Custom "aerial_perspective" 0.078 | Scene "transparent" 0.022 | Particles 0.000 | Target "hud" 0.008 | Lines "hud_lines" 0.009 | Text "hud_text" 0.007 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.025 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.006
+[    8.963s debug pankarta_software] gpu ms/frame (sampled): opaque 0.282
+[    9.969s debug pankarta_software] 165 fps | shadow maps: 13 still ones redrawn, 221 restored | materials: 0 full setups, 166 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[    9.969s debug pankarta_software] cpu ms/frame: frame 6.057 | sync instances 0.175 | instance buffers 0.070 | particles 0.084 | ui 0.063
+[    9.969s debug pankarta_software] cpu sections ms/frame: input + window events 0.139 | splashes 0.003 | aircraft physics 0.031 | physics + fixed updates 0.140 | play update 0.013 | aircraft update 0.023 | updates 0.059 | late update + hierarchy 0.018 | hud 0.042 | play after cameras 0.053 | after cameras 0.053 | inst hash meshes 0.024 | inst gather 0.024 | inst runs 0.021 | lighting 0.065 | shader watch 0.002 | wait for screen 4.215 | instance upload 0.016 | rec materials + draw list 0.113 | rec culling 0.001 | rec shadows 0.216 | rec Scene "opaque" 0.182 | rec Copy depth 0.006 | rec Scene "water" 0.018 | rec Custom "aerial_perspective" 0.056 | rec Scene "transparent" 0.021 | rec Particles 0.000 | rec Target "hud" 0.012 | rec Lines "hud_lines" 0.042 | rec Text "hud_text" 0.036 | rec Lines "helmet_lines" 0.003 | rec Text "helmet_text" 0.004 | rec End target 0.000 | rec Fullscreen "g_vision" 0.013 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.015 | record passes 0.748 | submit 0.070 | present 0.050
+[    9.969s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.011 | shadows 0.378 | Scene "opaque" 0.306 | Copy depth 0.025 | Scene "water" 0.035 | Custom "aerial_perspective" 0.085 | Scene "transparent" 0.025 | Particles 0.000 | Target "hud" 0.008 | Lines "hud_lines" 0.010 | Text "hud_text" 0.007 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.028 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.007
+[    9.969s debug pankarta_software] gpu ms/frame (sampled): opaque 0.298
+[   10.974s debug pankarta_software] 165 fps | shadow maps: 13 still ones redrawn, 13 restored | materials: 0 full setups, 114 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   10.975s debug pankarta_software] cpu ms/frame: frame 6.060 | sync instances 0.156 | instance buffers 0.069 | particles 0.086 | ui 0.063
+[   10.975s debug pankarta_software] cpu sections ms/frame: input + window events 0.069 | physics + fixed updates 0.091 | play update 0.022 | aircraft update 0.022 | updates 0.064 | late update + hierarchy 0.019 | hud 0.026 | play after cameras 0.037 | after cameras 0.037 | inst hash meshes 0.024 | inst gather 0.023 | inst runs 0.021 | lighting 0.063 | shader watch 0.003 | wait for screen 4.530 | instance upload 0.016 | rec materials + draw list 0.107 | rec culling 0.001 | rec shadows 0.032 | rec Scene "opaque" 0.211 | rec Copy depth 0.007 | rec Scene "water" 0.020 | rec Custom "aerial_perspective" 0.061 | rec Scene "transparent" 0.022 | rec Particles 0.000 | rec Target "hud" 0.012 | rec Lines "hud_lines" 0.024 | rec Text "hud_text" 0.021 | rec Lines "helmet_lines" 0.014 | rec Text "helmet_text" 0.013 | rec End target 0.000 | rec Fullscreen "g_vision" 0.013 | rec Lines "heat_lines" 0.001 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.016 | record passes 0.584 | submit 0.071 | present 0.051 | splashes 0.002 | aircraft physics 0.020
+[   10.975s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.013 | shadows 0.056 | Scene "opaque" 0.334 | Copy depth 0.025 | Scene "water" 0.042 | Custom "aerial_perspective" 0.104 | Scene "transparent" 0.034 | Particles 0.000 | Target "hud" 0.010 | Lines "hud_lines" 0.007 | Text "hud_text" 0.004 | Lines "helmet_lines" 0.003 | Text "helmet_text" 0.003 | End target 0.000 | Fullscreen "g_vision" 0.036 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.033
+[   10.975s debug pankarta_software] gpu ms/frame (sampled): opaque 0.324
+[   11.981s debug pankarta_software] 164 fps | shadow maps: 0 still ones redrawn, 0 restored | materials: 0 full setups, 0 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   11.981s debug pankarta_software] cpu ms/frame: frame 6.097 | sync instances 0.158 | instance buffers 0.069 | particles 0.085 | ui 0.056
+[   11.981s debug pankarta_software] cpu sections ms/frame: input + window events 0.124 | physics + fixed updates 0.002 | play update 0.036 | aircraft update 0.020 | updates 0.072 | late update + hierarchy 0.019 | play after cameras 0.011 | after cameras 0.011 | inst hash meshes 0.023 | inst gather 0.024 | inst runs 0.021 | lighting 0.064 | shader watch 0.002 | wait for screen 4.751 | instance upload 0.016 | rec materials + draw list 0.075 | rec culling 0.001 | rec shadows 0.018 | rec Scene "opaque" 0.203 | rec Copy depth 0.007 | rec Scene "water" 0.019 | rec Custom "aerial_perspective" 0.067 | rec Scene "transparent" 0.022 | rec Particles 0.000 | rec Target "hud" 0.012 | rec Lines "hud_lines" 0.000 | rec Text "hud_text" 0.000 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.014 | rec Lines "heat_lines" 0.001 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.016 | record passes 0.465 | submit 0.068 | present 0.052
+[   11.981s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.013 | shadows 0.000 | Scene "opaque" 0.341 | Copy depth 0.025 | Scene "water" 0.044 | Custom "aerial_perspective" 0.105 | Scene "transparent" 0.034 | Particles 0.000 | Target "hud" 0.010 | Lines "hud_lines" 0.000 | Text "hud_text" 0.000 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.037 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.109
+[   11.981s debug pankarta_software] gpu ms/frame (sampled): opaque 0.331
+[   12.981s debug pankarta_software] 165 fps | shadow maps: 0 still ones redrawn, 0 restored | materials: 0 full setups, 0 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   12.981s debug pankarta_software] cpu ms/frame: frame 6.064 | sync instances 0.158 | instance buffers 0.070 | particles 0.087 | ui 0.078
+[   12.981s debug pankarta_software] cpu sections ms/frame: input + window events 0.119 | physics + fixed updates 0.002 | play update 0.036 | aircraft update 0.020 | updates 0.074 | late update + hierarchy 0.020 | play after cameras 0.011 | after cameras 0.011 | inst hash meshes 0.024 | inst gather 0.024 | inst runs 0.020 | lighting 0.064 | shader watch 0.002 | wait for screen 4.652 | instance upload 0.016 | rec materials + draw list 0.080 | rec culling 0.001 | rec shadows 0.020 | rec Scene "opaque" 0.218 | rec Copy depth 0.007 | rec Scene "water" 0.020 | rec Custom "aerial_perspective" 0.071 | rec Scene "transparent" 0.023 | rec Particles 0.000 | rec Target "hud" 0.013 | rec Lines "hud_lines" 0.000 | rec Text "hud_text" 0.000 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.014 | rec Lines "heat_lines" 0.001 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.018 | record passes 0.498 | submit 0.073 | present 0.055
+[   12.981s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.013 | shadows 0.000 | Scene "opaque" 0.341 | Copy depth 0.025 | Scene "water" 0.043 | Custom "aerial_perspective" 0.105 | Scene "transparent" 0.034 | Particles 0.000 | Target "hud" 0.013 | Lines "hud_lines" 0.000 | Text "hud_text" 0.000 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.041 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.178
+[   12.981s debug pankarta_software] gpu ms/frame (sampled): opaque 0.331
+[   13.357s info  pankarta_software] present mode: AutoNoVsync
+[   13.981s debug pankarta_software] 600 fps | shadow maps: 0 still ones redrawn, 0 restored | materials: 0 full setups, 0 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   13.982s debug pankarta_software] cpu ms/frame: frame 1.667 | sync instances 0.135 | instance buffers 0.059 | particles 0.081 | ui 0.080
+[   13.982s debug pankarta_software] cpu sections ms/frame: input + window events 0.088 | physics + fixed updates 0.001 | play update 0.029 | aircraft update 0.016 | updates 0.058 | late update + hierarchy 0.015 | play after cameras 0.009 | after cameras 0.010 | inst hash meshes 0.020 | inst gather 0.020 | inst runs 0.018 | lighting 0.059 | shader watch 0.001 | wait for screen 0.525 | instance upload 0.014 | rec materials + draw list 0.054 | rec culling 0.000 | rec shadows 0.013 | rec Scene "opaque" 0.164 | rec Copy depth 0.006 | rec Scene "water" 0.014 | rec Custom "aerial_perspective" 0.050 | rec Scene "transparent" 0.016 | rec Particles 0.000 | rec Target "hud" 0.008 | rec Lines "hud_lines" 0.000 | rec Text "hud_text" 0.000 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.009 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.013 | record passes 0.357 | submit 0.067 | present 0.046
+[   13.982s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.012 | shadows 0.000 | Scene "opaque" 0.285 | Copy depth 0.023 | Scene "water" 0.033 | Custom "aerial_perspective" 0.084 | Scene "transparent" 0.025 | Particles 0.000 | Target "hud" 0.008 | Lines "hud_lines" 0.000 | Text "hud_text" 0.000 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.029 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.153
+[   13.982s debug pankarta_software] gpu ms/frame (sampled): opaque 0.278
+[   14.982s debug pankarta_software] 916 fps | shadow maps: 0 still ones redrawn, 0 restored | materials: 0 full setups, 0 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   14.982s debug pankarta_software] cpu ms/frame: frame 1.092 | sync instances 0.134 | instance buffers 0.058 | particles 0.082 | ui 0.061
+[   14.982s debug pankarta_software] cpu sections ms/frame: input + window events 0.088 | physics + fixed updates 0.001 | play update 0.029 | aircraft update 0.016 | updates 0.058 | late update + hierarchy 0.015 | play after cameras 0.009 | after cameras 0.010 | inst hash meshes 0.020 | inst gather 0.020 | inst runs 0.018 | lighting 0.059 | shader watch 0.000 | wait for screen 0.010 | instance upload 0.014 | rec materials + draw list 0.051 | rec culling 0.000 | rec shadows 0.012 | rec Scene "opaque" 0.163 | rec Copy depth 0.006 | rec Scene "water" 0.015 | rec Custom "aerial_perspective" 0.051 | rec Scene "transparent" 0.017 | rec Particles 0.000 | rec Target "hud" 0.008 | rec Lines "hud_lines" 0.000 | rec Text "hud_text" 0.000 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.009 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.012 | record passes 0.352 | submit 0.069 | present 0.048
+[   14.982s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.012 | shadows 0.000 | Scene "opaque" 0.296 | Copy depth 0.024 | Scene "water" 0.036 | Custom "aerial_perspective" 0.089 | Scene "transparent" 0.030 | Particles 0.000 | Target "hud" 0.009 | Lines "hud_lines" 0.000 | Text "hud_text" 0.000 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.032 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.112
+[   14.982s debug pankarta_software] gpu ms/frame (sampled): opaque 0.288
+[   15.982s debug pankarta_software] 836 fps | shadow maps: 4 still ones redrawn, 4 restored | materials: 0 full setups, 670 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   15.982s debug pankarta_software] cpu ms/frame: frame 1.197 | sync instances 0.130 | instance buffers 0.059 | particles 0.083 | ui 0.057
+[   15.982s debug pankarta_software] cpu sections ms/frame: input + window events 0.014 | physics + fixed updates 0.025 | play update 0.012 | aircraft update 0.019 | updates 0.046 | late update + hierarchy 0.015 | play after cameras 0.034 | after cameras 0.034 | inst hash meshes 0.021 | inst gather 0.020 | inst runs 0.017 | lighting 0.060 | shader watch 0.001 | wait for screen 0.017 | instance upload 0.014 | rec materials + draw list 0.068 | rec culling 0.000 | rec shadows 0.015 | rec Scene "opaque" 0.201 | rec Copy depth 0.008 | rec Scene "water" 0.016 | rec Custom "aerial_perspective" 0.057 | rec Scene "transparent" 0.020 | rec Particles 0.000 | rec Target "hud" 0.010 | rec Lines "hud_lines" 0.035 | rec Text "hud_text" 0.028 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.009 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.012 | record passes 0.491 | submit 0.071 | present 0.046 | hud 0.025 | splashes 0.000 | aircraft physics 0.005
+[   15.982s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.013 | shadows 0.007 | Scene "opaque" 0.328 | Copy depth 0.025 | Scene "water" 0.042 | Custom "aerial_perspective" 0.100 | Scene "transparent" 0.035 | Particles 0.000 | Target "hud" 0.012 | Lines "hud_lines" 0.010 | Text "hud_text" 0.006 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.033 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.022
+[   15.982s debug pankarta_software] gpu ms/frame (sampled): opaque 0.319
+[   16.982s debug pankarta_software] 808 fps | shadow maps: 0 still ones redrawn, 0 restored | materials: 0 full setups, 808 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   16.982s debug pankarta_software] cpu ms/frame: frame 1.238 | sync instances 0.132 | instance buffers 0.060 | particles 0.083 | ui 0.062
+[   16.982s debug pankarta_software] cpu sections ms/frame: input + window events 0.016 | physics + fixed updates 0.029 | play update 0.008 | aircraft update 0.019 | updates 0.043 | late update + hierarchy 0.015 | hud 0.031 | play after cameras 0.040 | after cameras 0.040 | inst hash meshes 0.021 | inst gather 0.020 | inst runs 0.018 | lighting 0.061 | shader watch 0.001 | wait for screen 0.016 | instance upload 0.015 | rec materials + draw list 0.075 | rec culling 0.000 | rec shadows 0.012 | rec Scene "opaque" 0.201 | rec Copy depth 0.009 | rec Scene "water" 0.018 | rec Custom "aerial_perspective" 0.060 | rec Scene "transparent" 0.020 | rec Particles 0.001 | rec Target "hud" 0.010 | rec Lines "hud_lines" 0.045 | rec Text "hud_text" 0.034 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.009 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.012 | record passes 0.515 | submit 0.072 | present 0.046 | splashes 0.001 | aircraft physics 0.006
+[   16.982s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.013 | shadows 0.000 | Scene "opaque" 0.343 | Copy depth 0.025 | Scene "water" 0.044 | Custom "aerial_perspective" 0.103 | Scene "transparent" 0.042 | Particles 0.000 | Target "hud" 0.012 | Lines "hud_lines" 0.012 | Text "hud_text" 0.008 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.033 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.009
+[   16.982s debug pankarta_software] gpu ms/frame (sampled): opaque 0.334
+[   17.984s debug pankarta_software] 825 fps | shadow maps: 0 still ones redrawn, 0 restored | materials: 0 full setups, 826 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   17.984s debug pankarta_software] cpu ms/frame: frame 1.213 | sync instances 0.130 | instance buffers 0.057 | particles 0.082 | ui 0.059
+[   17.984s debug pankarta_software] cpu sections ms/frame: input + window events 0.015 | physics + fixed updates 0.029 | play update 0.008 | aircraft update 0.018 | updates 0.043 | late update + hierarchy 0.015 | hud 0.030 | play after cameras 0.039 | after cameras 0.039 | inst hash meshes 0.020 | inst gather 0.019 | inst runs 0.017 | lighting 0.060 | shader watch 0.001 | wait for screen 0.013 | instance upload 0.014 | rec materials + draw list 0.073 | rec culling 0.000 | rec shadows 0.012 | rec Scene "opaque" 0.193 | rec Copy depth 0.010 | rec Scene "water" 0.020 | rec Custom "aerial_perspective" 0.062 | rec Scene "transparent" 0.020 | rec Particles 0.000 | rec Target "hud" 0.010 | rec Lines "hud_lines" 0.043 | rec Text "hud_text" 0.034 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.009 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.012 | record passes 0.508 | submit 0.071 | present 0.046 | splashes 0.001 | aircraft physics 0.006
+[   17.984s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.013 | shadows 0.000 | Scene "opaque" 0.355 | Copy depth 0.025 | Scene "water" 0.045 | Custom "aerial_perspective" 0.104 | Scene "transparent" 0.038 | Particles 0.000 | Target "hud" 0.010 | Lines "hud_lines" 0.012 | Text "hud_text" 0.008 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.033 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.009
+[   17.984s debug pankarta_software] gpu ms/frame (sampled): opaque 0.346
+[   18.984s debug pankarta_software] 803 fps | shadow maps: 1 still ones redrawn, 1 restored | materials: 0 full setups, 803 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   18.984s debug pankarta_software] cpu ms/frame: frame 1.246 | sync instances 0.132 | instance buffers 0.059 | particles 0.083 | ui 0.058
+[   18.984s debug pankarta_software] cpu sections ms/frame: input + window events 0.020 | physics + fixed updates 0.029 | play update 0.009 | aircraft update 0.019 | updates 0.044 | late update + hierarchy 0.015 | hud 0.032 | play after cameras 0.041 | after cameras 0.041 | inst hash meshes 0.020 | inst gather 0.020 | inst runs 0.017 | lighting 0.061 | shader watch 0.000 | wait for screen 0.014 | instance upload 0.015 | rec materials + draw list 0.073 | rec culling 0.000 | rec shadows 0.014 | rec Scene "opaque" 0.192 | rec Copy depth 0.008 | rec Scene "water" 0.022 | rec Custom "aerial_perspective" 0.069 | rec Scene "transparent" 0.020 | rec Particles 0.000 | rec Target "hud" 0.010 | rec Lines "hud_lines" 0.041 | rec Text "hud_text" 0.032 | rec Lines "helmet_lines" 0.006 | rec Text "helmet_text" 0.005 | rec End target 0.000 | rec Fullscreen "g_vision" 0.010 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.012 | record passes 0.524 | submit 0.073 | present 0.047 | splashes 0.001 | aircraft physics 0.006
+[   18.984s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.013 | shadows 0.000 | Scene "opaque" 0.362 | Copy depth 0.024 | Scene "water" 0.045 | Custom "aerial_perspective" 0.104 | Scene "transparent" 0.037 | Particles 0.000 | Target "hud" 0.010 | Lines "hud_lines" 0.011 | Text "hud_text" 0.008 | Lines "helmet_lines" 0.001 | Text "helmet_text" 0.001 | End target 0.000 | Fullscreen "g_vision" 0.034 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.009
+[   18.984s debug pankarta_software] gpu ms/frame (sampled): opaque 0.352
+[   19.985s debug pankarta_software] 802 fps | shadow maps: 1 still ones redrawn, 1 restored | materials: 0 full setups, 803 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   19.985s debug pankarta_software] cpu ms/frame: frame 1.246 | sync instances 0.134 | instance buffers 0.059 | particles 0.083 | ui 0.059
+[   19.985s debug pankarta_software] cpu sections ms/frame: input + window events 0.025 | physics + fixed updates 0.029 | play update 0.008 | aircraft update 0.019 | updates 0.044 | late update + hierarchy 0.016 | hud 0.025 | play after cameras 0.034 | after cameras 0.034 | inst hash meshes 0.021 | inst gather 0.020 | inst runs 0.017 | lighting 0.060 | shader watch 0.001 | wait for screen 0.014 | instance upload 0.015 | rec materials + draw list 0.075 | rec culling 0.000 | rec shadows 0.013 | rec Scene "opaque" 0.190 | rec Copy depth 0.008 | rec Scene "water" 0.020 | rec Custom "aerial_perspective" 0.063 | rec Scene "transparent" 0.021 | rec Particles 0.000 | rec Target "hud" 0.011 | rec Lines "hud_lines" 0.021 | rec Text "hud_text" 0.016 | rec Lines "helmet_lines" 0.030 | rec Text "helmet_text" 0.025 | rec End target 0.000 | rec Fullscreen "g_vision" 0.009 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.012 | record passes 0.523 | submit 0.074 | present 0.047 | splashes 0.001 | aircraft physics 0.006
+[   19.985s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.013 | shadows 0.002 | Scene "opaque" 0.355 | Copy depth 0.024 | Scene "water" 0.045 | Custom "aerial_perspective" 0.103 | Scene "transparent" 0.047 | Particles 0.000 | Target "hud" 0.008 | Lines "hud_lines" 0.006 | Text "hud_text" 0.004 | Lines "helmet_lines" 0.007 | Text "helmet_text" 0.006 | End target 0.000 | Fullscreen "g_vision" 0.034 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.009
+[   19.985s debug pankarta_software] gpu ms/frame (sampled): opaque 0.347
+[   20.986s debug pankarta_software] 790 fps | shadow maps: 0 still ones redrawn, 0 restored | materials: 0 full setups, 791 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   20.986s debug pankarta_software] cpu ms/frame: frame 1.265 | sync instances 0.134 | instance buffers 0.060 | particles 0.082 | ui 0.060
+[   20.986s debug pankarta_software] cpu sections ms/frame: input + window events 0.022 | physics + fixed updates 0.031 | play update 0.009 | aircraft update 0.019 | updates 0.044 | late update + hierarchy 0.015 | hud 0.032 | play after cameras 0.041 | after cameras 0.041 | inst hash meshes 0.021 | inst gather 0.020 | inst runs 0.018 | lighting 0.061 | shader watch 0.001 | wait for screen 0.015 | instance upload 0.015 | rec materials + draw list 0.074 | rec culling 0.000 | rec shadows 0.012 | rec Scene "opaque" 0.177 | rec Copy depth 0.008 | rec Scene "water" 0.020 | rec Custom "aerial_perspective" 0.064 | rec Scene "transparent" 0.023 | rec Particles 0.000 | rec Target "hud" 0.011 | rec Lines "hud_lines" 0.045 | rec Text "hud_text" 0.038 | rec Lines "helmet_lines" 0.014 | rec Text "helmet_text" 0.013 | rec End target 0.000 | rec Fullscreen "g_vision" 0.010 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.000 | rec 2D nodes 0.000 | rec UI (All) 0.012 | record passes 0.530 | submit 0.074 | present 0.048 | splashes 0.001 | aircraft physics 0.007
+[   20.986s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.013 | shadows 0.000 | Scene "opaque" 0.372 | Copy depth 0.024 | Scene "water" 0.044 | Custom "aerial_perspective" 0.107 | Scene "transparent" 0.051 | Particles 0.000 | Target "hud" 0.010 | Lines "hud_lines" 0.012 | Text "hud_text" 0.008 | Lines "helmet_lines" 0.002 | Text "helmet_text" 0.003 | End target 0.000 | Fullscreen "g_vision" 0.034 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.009
+[   20.986s debug pankarta_software] gpu ms/frame (sampled): opaque 0.362
+[   21.986s debug pankarta_software] 815 fps | shadow maps: 0 still ones redrawn, 0 restored | materials: 0 full setups, 815 value writes | draw lists: 0 recorded | frames: 0 slow, 0 skipped (surface out of date)
+[   21.986s debug pankarta_software] cpu ms/frame: frame 1.227 | sync instances 0.133 | instance buffers 0.059 | particles 0.082 | ui 0.058
+[   21.986s debug pankarta_software] cpu sections ms/frame: input + window events 0.015 | physics + fixed updates 0.030 | play update 0.009 | aircraft update 0.019 | updates 0.043 | late update + hierarchy 0.015 | hud 0.031 | play after cameras 0.040 | after cameras 0.040 | inst hash meshes 0.021 | inst gather 0.020 | inst runs 0.017 | lighting 0.060 | shader watch 0.001 | wait for screen 0.018 | instance upload 0.015 | rec materials + draw list 0.073 | rec culling 0.000 | rec shadows 0.013 | rec Scene "opaque" 0.166 | rec Copy depth 0.007 | rec Scene "water" 0.021 | rec Custom "aerial_perspective" 0.075 | rec Scene "transparent" 0.025 | rec Particles 0.000 | rec Target "hud" 0.010 | rec Lines "hud_lines" 0.045 | rec Text "hud_text" 0.036 | rec Lines "helmet_lines" 0.000 | rec Text "helmet_text" 0.000 | rec End target 0.000 | rec Fullscreen "g_vision" 0.011 | rec Lines "heat_lines" 0.000 | rec Text "heat_text" 0.000 | rec 3D nodes 0.001 | rec 2D nodes 0.000 | rec UI (All) 0.012 | record passes 0.507 | submit 0.076 | present 0.046 | splashes 0.001 | aircraft physics 0.006
+[   21.986s debug pankarta_software] gpu steps ms/frame (sampled): culling 0.012 | shadows 0.000 | Scene "opaque" 0.381 | Copy depth 0.024 | Scene "water" 0.042 | Custom "aerial_perspective" 0.112 | Scene "transparent" 0.058 | Particles 0.000 | Target "hud" 0.010 | Lines "hud_lines" 0.012 | Text "hud_text" 0.008 | Lines "helmet_lines" 0.000 | Text "helmet_text" 0.000 | End target 0.000 | Fullscreen "g_vision" 0.033 | Lines "heat_lines" 0.000 | Text "heat_text" 0.000 | 3D nodes 0.000 | 2D nodes 0.000 | UI (All) 0.009
+[   21.986s debug pankarta_software] gpu ms/frame (sampled): opaque 0.372

@@ -14,12 +14,15 @@
 //! - `effects`: its smoke, its explosion, and the leftovers' own countdown.
 
 pub mod airspace;
+pub mod fuze;
+pub mod ground;
+pub mod heat;
 mod behavior;
 mod effects;
 pub mod flight;
 
 pub use airspace::Airspace;
-pub use behavior::{Missile, MissileTelemetry, MissileTrack};
+pub use behavior::{blast, Missile, MissileTelemetry, MissileTrack};
 pub use effects::PLUME_MESH;
 pub use flight::TargetTrack;
 
@@ -32,7 +35,7 @@ use pankarta_software::scene_manager::node::properties::{Model, Transform3D};
 use pankarta_software::scene_manager::node::Node;
 use pankarta_software::scene_manager::scene::Scene;
 
-use crate::scenes::play_old::weapon::weapon_spec::WeaponSpec;
+use crate::prefabs::stores::weapon::WeaponSpec;
 use flight::MissileFlight;
 
 /// Every missile fired so far - each one's number, for its node's id.

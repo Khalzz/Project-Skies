@@ -109,8 +109,8 @@ pub trait GameUi {
 /// children out every frame, so a child's rect written by hand is undone;
 /// its position (`set_position`) is what the layout keeps.
 pub fn place(node: &mut UiNode, x: f32, y: f32, width: f32, height: f32) {
-    node.transform.width = width;
-    node.transform.height = height;
+    node.set_width(width);
+    node.set_height(height);
     // set_position is a builder - the node is taken out for it and put back.
     let taken = std::mem::replace(node, UiNode::container());
     *node = taken.set_position(PositionValue::Start(x), PositionValue::Start(y));
@@ -124,7 +124,7 @@ pub fn screen_root() -> UiNode {
     UiNode::container()
         .set_size(SizeValue::Percent(100.0), SizeValue::Percent(100.0))
         .set_position(PositionValue::Start(0.0), PositionValue::Start(0.0))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
 }
 
 impl GameUi for Scene {

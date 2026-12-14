@@ -4,7 +4,7 @@
     noisy sensor can be added here later.
 */
 
-use nalgebra::{UnitQuaternion, Vector3};
+use nalgebra::{Point3, UnitQuaternion, Vector3};
 use pankarta_software::physics::PhysicsWorld;
 use rapier3d::prelude::RigidBody;
 
@@ -12,6 +12,13 @@ use crate::prefabs::world::atmosphere::Atmosphere;
 
 const GRAVITY: f32 = 9.80665;
 const INERTIAL_FILTER: f32 = 0.06; // seconds the gyros and accelerometers are smoothed over
+
+// The pilot's seat (`seat_g`): the jet turning swings it about, since it sits far from the centre of mass. Its
+// angular acceleration is a one-step spike when the controls snap, so it's eased over SEAT_SPIN_SMOOTHING (s); the
+// roll's and the pitch's swings are turned down (shares kept), yaw's left whole
+const SEAT_SPIN_SMOOTHING: f32 = 0.1;
+const SEAT_ROLL_SWING: f32 = 0.1;
+const SEAT_PITCH_SWING: f32 = 0.3;
 
 // The radar altimeter: its reach (50,000 ft, the CARA's), how far banked or pitched it still reads (degrees), and
 // how far under the jet's origin its zero is: the wheels' bottoms with the struts out (the legs' 2.2 m)
@@ -52,7 +59,14 @@ pub struct Sensors {
     // The radar altimeter: m from the wheels straight down to the ground or the sea; None past its reach or
     // banked/pitched past its beam
     pub radar_altitude: Option<f32>,
+    // What the pilot's body feels in the seat, this physics step's own, unsmoothed (an impact's spike at full
+    // strength): (toward the right, up the seat (1 level), forward (+ speeding up)), in g. For the head, not the
+    // instruments
+    pub seat_g: Vector3<f32>,
     last_velocity: Option<Vector3<f32>>,
+    felt: Option<Vector3<f32>>, // m/s², at the centre of mass, unsmoothed, in the world
+    last_spin: Option<Vector3<f32>>,
+    spin_acceleration: Vector3<f32>,
 }
 
 impl Default for Sensors {
@@ -78,7 +92,11 @@ impl Default for Sensors {
             longitudinal_g: 0.0,
             weight_on_wheels: false,
             radar_altitude: None,
+            seat_g: Vector3::y(),
             last_velocity: None,
+            felt: None,
+            last_spin: None,
+            spin_acceleration: Vector3::zeros(),
         }
     }
 }
@@ -134,11 +152,44 @@ impl Sensors {
             self.lateral_g += (lateral_g - self.lateral_g) * smoothing;
             self.longitudinal_g += (longitudinal_g - self.longitudinal_g) * smoothing;
         }
+        self.felt = self.last_velocity.map(|_| felt);
         self.load_factor = match self.last_velocity {
             Some(_) => self.load_factor + (load_factor - self.load_factor) * smoothing,
             None => 1.0,
         };
         self.last_velocity = Some(velocity);
+    }
+
+    /*
+        What the pilot feels in the seat at `seat` (on the jet, from its origin): the step's raw acceleration plus the
+        jet turning around the seat. Call after `measure`.
+    */
+    pub fn measure_seat(&mut self, body: &RigidBody, seat: Vector3<f32>, dt: f32) {
+        let rotation = *body.rotation();
+        let spin = *body.angvel();
+        if let Some(last) = self.last_spin {
+            let ease = 1.0 - (-dt / SEAT_SPIN_SMOOTHING).exp();
+            self.spin_acceleration += ((spin - last) / dt.max(1e-6) - self.spin_acceleration) * ease;
+        }
+        self.last_spin = Some(spin);
+        let Some(felt) = self.felt else { return };
+
+        let arm = body.position() * Point3::from(seat) - body.center_of_mass();
+        let swing = |a: Vector3<f32>, w: Vector3<f32>| a.cross(&arm) + w.cross(&w.cross(&arm));
+        let about = |v: Vector3<f32>, axis: Vector3<f32>| {
+            let axis = rotation * axis;
+            axis * v.dot(&axis)
+        };
+        let a = self.spin_acceleration;
+        let whole = swing(a, spin);
+        let roll = swing(about(a, Vector3::z()), about(spin, Vector3::z()));
+        let pitch = swing(about(a, Vector3::x()), about(spin, Vector3::x()));
+        let seat_felt = felt + whole - roll * (1.0 - SEAT_ROLL_SWING) - pitch * (1.0 - SEAT_PITCH_SWING);
+        self.seat_g = Vector3::new(
+            seat_felt.dot(&(rotation * Vector3::x())),
+            seat_felt.dot(&(rotation * Vector3::y())),
+            seat_felt.dot(&(rotation * -Vector3::z())),
+        ) / GRAVITY;
     }
 
     /*

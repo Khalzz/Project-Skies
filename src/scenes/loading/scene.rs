@@ -43,7 +43,7 @@ pub struct LoadingScreenScene {
 
 impl LoadingScreenScene {
     pub fn new(scene: &mut Scene, app: &mut App, target: String) -> Self {
-        app.renderer.set_environment(Environment::Color(UiColor::Rgb(0, 0, 0)));
+        app.environment.set_sky(Sky::Color(Color::Rgb(0, 0, 0)));
 
         let panel = card()
             .set_position(PositionValue::Center(0.0), PositionValue::Center(0.0))
@@ -57,10 +57,10 @@ impl LoadingScreenScene {
             .set_position(PositionValue::Center(0.0), PositionValue::End(-STEP_BOTTOM_MARGIN))
             .set_align(Align::Center)
             .set_font_size(14.0)
-            .set_text_color(UiColor::Rgb(170, 170, 170));
+            .set_text_color(Color::Rgb(170, 170, 170));
         let root = UiNode::container()
             .set_size(SizeValue::Percent(100.0), SizeValue::Percent(100.0))
-            .set_background_color(UiColor::Rgba(0, 0, 0, 255))
+            .set_background_color(Color::Rgba(0, 0, 0, 255))
             .set_child("panel", panel)
             .set_child(STEP, step);
         if let Err(error) = scene.spawn_node(app, Node::new(NODE).with_property(UiLayer::new(root))) {

@@ -1,0 +1,11 @@
+// The F-16's 370 gallon wing tank - only a stand-in shape for now (a model replaces it later).
+// Its weight is the tank full: ~155 kg empty plus ~1,135 kg of fuel. The fuel isn't fed to the engine yet.
+(
+  shape: (length: 5.3, diameter: 0.68),
+  mass: 1290.0,
+  carried: (
+    tags: ["370-gal", "fuel-tank"],
+    drag_area: 0.12, // m²: about a 0.1 drag coefficient on its cross-section, plus its pylon
+    hang: 0.5,       // m from the pylon down to its center line
+  ),
+)

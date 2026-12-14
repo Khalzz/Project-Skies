@@ -1,7 +1,10 @@
+// The packaged game (see package.ps1) opens without a console window.
+#![cfg_attr(feature = "dist", windows_subsystem = "windows")]
+
 use pankarta_software::prelude::*;
-use pankarta_software::rendering::graphics_backend::GraphicsBackend;
-use pankarta_software::rendering::enviroment::environment::SkyboxFaces;
-use pankarta_software::window::WindowMode;
+use pankarta_software::core::graphics_backend::GraphicsBackend;
+use pankarta_software::environment::sky::SkyboxFaces;
+use pankarta_software::core::window::WindowMode;
 
 use scenes::{follow_test, main_menu, play, play_old};
 
@@ -28,8 +31,8 @@ pub fn asset_relative(path: &str) -> String {
 }
 
 /// The cubemap sky (assets/skybox) - the sandbox's.
-pub fn skybox() -> Environment {
-    Environment::Skybox(SkyboxFaces {
+pub fn skybox() -> Sky {
+    Sky::Skybox(SkyboxFaces {
         px: "skybox/px.png".to_owned(),
         nx: "skybox/nx.png".to_owned(),
         py: "skybox/py.png".to_owned(),
@@ -39,8 +42,20 @@ pub fn skybox() -> Environment {
     })
 }
 
+/// A packaged game keeps its assets and settings next to the exe: run from
+/// there, however it was started. (Under `cargo run` there are none there,
+/// so it stays in the project's folder.)
+fn run_from_the_game_folder() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let Some(folder) = exe.parent().filter(|folder| folder.join("assets").is_dir()) else { return };
+    if let Err(error) = std::env::set_current_dir(folder) {
+        eprintln!("couldn't run from {}: {error}", folder.display());
+    }
+}
+
 #[tokio::main]
 async fn main() {
+    run_from_the_game_folder();
     let mut app = match App::new_with_backend(graphics_backend()).await {
         Ok(app) => app,
         Err(error) => {
@@ -48,8 +63,12 @@ async fn main() {
             return;
         }
     };
-    println!("Drawing with {}", app.renderer.backend());
+    println!("Drawing with {}", app.gpu.backend());
     app.window.set_title("Pankarta Software");
+    // The settings the engine holds (vsync, shadows), from the start - not
+    // only once the Settings menu changes one, so `cargo run -- play` gets
+    // them too.
+    game_settings::apply(&mut app);
     if let Err(error) = app.window.set_window_mode(WindowMode::Fullscreen) {
         eprintln!("{error}");
     }
@@ -71,13 +90,13 @@ async fn main() {
     // The game's own shaders, by name - assets/shaders/ocean.wgsl is "ocean"
     // (see the engine's shader_library). Saving one while the game runs
     // rebuilds it.
-    app.renderer.shaders.add_folder("assets/shaders");
+    app.shaders.add_folder("assets/shaders");
 
     // The image the flight HUD is drawn into, then composited over the world
     // by the G-vision shader (see frame_plans::flight).
-    app.renderer.add_target("hud");
+    app.frame.add_target("hud");
     // What every scene draws unless it sets up its own frame plan.
-    app.renderer.default_frame_plan = frame_plans::standard();
+    app.frame.default_plan = frame_plans::standard();
 
     // The sea every scene has: its mesh, and its level and wind as the
     // world's (particles splash on it and drift with it).
@@ -86,17 +105,17 @@ async fn main() {
     app.scene_manager
         .create_scene("splash", ext::splash_screen::Splash::new);
     app.scene_manager.create_scene("main_menu", |scene, app| {
-        main_menu::scene::MainMenu::new(scene, app, Environment::ProceduralSky { sun: true })
+        main_menu::scene::MainMenu::new(scene, app, Sky::Procedural { sun: true })
     });
     app.scene_manager
         .create_scene("playing", play_old::PlayOld::new);
     app.scene_manager.create_scene("play", |scene, app| {
-        play::scene::Play::new(scene, app, Environment::ProceduralSky { sun: true })
+        play::scene::Play::new(scene, app, Sky::Procedural { sun: true })
     });
     // Follow-point camera testbed - island/water/sky + a static MQ-9 and the
     // free-fly camera. Uses the procedural sea sky like play.
     app.scene_manager.create_scene("follow_test", |scene, app| {
-        follow_test::scene::FollowTest::new(scene, app, Environment::ProceduralSky { sun: true })
+        follow_test::scene::FollowTest::new(scene, app, Sky::Procedural { sun: true })
     });
 
     app.scene_manager.open_scene(first_scene());

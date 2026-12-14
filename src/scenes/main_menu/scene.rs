@@ -70,8 +70,8 @@ pub struct MainMenu {
 }
 
 impl MainMenu {
-    pub fn new(scene: &mut Scene, app: &mut App, environment: Environment) -> Self {
-        app.renderer.set_environment(environment);
+    pub fn new(scene: &mut Scene, app: &mut App, environment: Sky) -> Self {
+        app.environment.set_sky(environment);
         app.window.set_cursor_locked(false);
 
         ui::build(scene, app);

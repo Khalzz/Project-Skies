@@ -4,32 +4,39 @@ use std::sync::Mutex;
 
 use serde::Deserialize;
 
+use super::controller_viz;
 use super::rebind_modal;
-use crate::ext::input::InputExt;
 use crate::game_settings::{
     GameSettings, HeadTrackingSource, ShadowQuality, BUFFET_SHAKE_MAX, COCKPIT_VIEW_PITCH_MAX, GAME_SETTINGS, HEAD_G_REACTION_MAX,
+    SHADOW_DISTANCE_LABELS, SHADOW_MAP_LABELS, SHADOW_NEAR_LABELS, SHADOW_RESOLUTION_LABELS, SHADOW_SMOOTHING_LABELS,
 };
+use crate::prefabs::ocean::WaterQuality;
 use crate::head_tracking;
 use crate::selected_level::{SelectedLevel, SELECTED_LEVEL};
 use crate::ui::{
     button, label, main_fade_gradient, set_slider, set_toggle_switch, slider, slider_fraction_at,
     toggle_switch, with_left_accent,
 };
-use pankarta_software::app::App;
-use pankarta_software::ui::color::{Fill, UiColor};
+use pankarta_software::core::app::App;
+use pankarta_software::common::color::Color;
+use pankarta_software::ui::fill::Fill;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{
     Anchor, BorderEdges, Orientation, PositionValue, SizeValue,
 };
 
 const SETTINGS_TABS: [&str; 4] = ["Video", "Controller", "Audio", "Head Tracking"];
-const CONNECTED_COLOR: UiColor = UiColor::Rgb(80, 220, 120);
-const DISCONNECTED_COLOR: UiColor = UiColor::Rgb(160, 160, 160);
-const METHOD_TEXT: UiColor = UiColor::Rgb(155, 155, 155);
+const CONNECTED_COLOR: Color = Color::Rgb(80, 220, 120);
+const DISCONNECTED_COLOR: Color = Color::Rgb(160, 160, 160);
+const METHOD_TEXT: Color = Color::Rgb(155, 155, 155);
 /// Same border the video and head-tracking rows use while hovered. A selected
 /// controller row keeps it after the cursor leaves.
-const SELECTED_ROW: UiColor = UiColor::Rgba(255, 255, 255, 160);
-const CHIP_TEXT: UiColor = UiColor::Rgb(220, 220, 220);
+const SELECTED_ROW: Color = Color::Rgba(255, 255, 255, 160);
+/// The row + button's full width and height, and how fast it grows (per second).
+const ADD_WIDTH: f32 = 30.0;
+const ADD_HEIGHT: f32 = 30.0;
+const ADD_EASE: f32 = 18.0;
+const CHIP_TEXT: Color = Color::Rgb(220, 220, 220);
 
 /// The controller row chosen for Add input / Clear input. None until a row is clicked.
 static SELECTED_CONTROLLER: Mutex<Option<String>> = Mutex::new(None);
@@ -39,7 +46,7 @@ const HEAD_SOURCES: [HeadTrackingSource; 2] =
     [HeadTrackingSource::TrackIr, HeadTrackingSource::OpenTrack];
 #[cfg(not(windows))]
 const HEAD_SOURCES: [HeadTrackingSource; 1] = [HeadTrackingSource::OpenTrack];
-const SETTINGS_BACKDROP: UiColor = UiColor::Rgba(0, 0, 0, 250);
+const SETTINGS_BACKDROP: Color = Color::Rgba(0, 0, 0, 250);
 const SETTINGS_BLUR: f32 = 64.0;
 
 pub(crate) fn backdrop() -> UiNode {
@@ -85,14 +92,14 @@ fn open_settings_section(ui: &mut impl GameUi, app: &mut App, id: &str) {
         if let Some(button) = ui.ui_node(&format!("Settings/List/{tab_id}")) {
             let selected = tab_id == id;
             let border = if selected {
-                UiColor::WHITE
+                Color::WHITE
             } else {
-                UiColor::TRANSPARENT
+                Color::TRANSPARENT
             };
             let text = if selected {
-                UiColor::WHITE
+                Color::WHITE
             } else {
-                UiColor::Rgb(200, 200, 200)
+                Color::Rgb(200, 200, 200)
             };
             button.update_style(|style| style.set_border_color(border).set_text_color(text));
         }
@@ -119,7 +126,7 @@ pub(crate) fn sidebar_button(
 pub fn grow_spacer() -> UiNode {
     UiNode::container()
         .set_size(SizeValue::Grow, SizeValue::Grow)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
 }
 
 /// Settings opens on a list of names. Choosing one shows that section to the
@@ -135,14 +142,14 @@ pub(crate) fn settings_ui(
 ) -> UiNode {
     UiNode::container()
         .set_orientation(Orientation::Horizontal)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_size(SizeValue::Grow, SizeValue::Grow)
         .set_child_anchor(Anchor::Start, Anchor::Start)
         .set_child(
             "List",
             UiNode::container()
                 .set_orientation(Orientation::Vertical)
-                .set_background_color(UiColor::TRANSPARENT)
+                .set_background_color(Color::TRANSPARENT)
                 .set_size(SizeValue::Pixels(240.0), SizeValue::Grow)
                 .set_padding([60.0, 60.0, 40.0, 40.0])
                 .set_child_anchor(Anchor::Start, Anchor::Start)
@@ -151,7 +158,7 @@ pub(crate) fn settings_ui(
                     "Title",
                     label("Settings")
                         .set_font_size(32.0)
-                        .set_text_color(UiColor::WHITE),
+                        .set_text_color(Color::WHITE),
                 )
                 .set_child(
                     "Controller",
@@ -184,12 +191,12 @@ pub(crate) fn settings_ui(
             "Divider",
             UiNode::container()
                 .set_size(SizeValue::Pixels(1.0), SizeValue::Grow)
-                .set_background_color(UiColor::Rgba(255, 255, 255, 40)),
+                .set_background_color(Color::Rgba(255, 255, 255, 40)),
         )
         .set_child(
             "Content",
             UiNode::container()
-                .set_background_color(UiColor::TRANSPARENT)
+                .set_background_color(Color::TRANSPARENT)
                 .set_size(SizeValue::Grow, SizeValue::Grow)
                 .set_padding([60.0, 60.0, 30.0, 30.0])
                 .set_child_anchor(Anchor::Start, Anchor::Start)
@@ -198,7 +205,7 @@ pub(crate) fn settings_ui(
                     "Controller",
                     UiNode::container()
                         .set_orientation(Orientation::Vertical)
-                        .set_background_color(UiColor::TRANSPARENT)
+                        .set_background_color(Color::TRANSPARENT)
                         // Grow, not Fit - needs to fill Content's full available
                         // height so List (below) has a real bounded remainder to
                         // scroll within, instead of auto-growing to fit however
@@ -209,9 +216,10 @@ pub(crate) fn settings_ui(
                             "Title",
                             label("Controller")
                                 .set_font_size(26.0)
-                                .set_text_color(UiColor::WHITE),
+                                .set_text_color(Color::WHITE),
                         )
-                        .set_child("List", controller_settings_list(app))
+                        .set_child("Tabs", controller_tabs(&controller_group_names(&controller_sections())))
+                        .set_child("Groups", controller_groups(app))
                         .set_child("Actions", controller_action_buttons(app))
                         .active(false),
                 )
@@ -220,7 +228,7 @@ pub(crate) fn settings_ui(
                     "Audio",
                     label("Audio Settings")
                         .set_font_size(26.0)
-                        .set_text_color(UiColor::WHITE)
+                        .set_text_color(Color::WHITE)
                         .active(false),
                 )
                 .set_child("Head Tracking", head_tracking_settings(app).active(false))
@@ -229,23 +237,21 @@ pub(crate) fn settings_ui(
         .active(false)
 }
 
-/// The Video tab - one `settings_toggle_row` per on/off setting.
+/// Where the Video page's cards are, under "Settings/Content".
+const VIDEO_CARDS: &str = "Video/Cards";
+
+/// The Video tab: a scrolling page of cards, like the Controller page's -
+/// the camera, the display, then the graphics (shadows, water), whose every
+/// setting is a stepped slider from the lightest on performance (left) to
+/// the best looking (right).
 fn video_settings(app: &mut App) -> UiNode {
-    UiNode::container()
-        .set_background_color(UiColor::TRANSPARENT)
-        .set_size(SizeValue::Grow, SizeValue::Fit)
-        .set_gap(20.0)
-        .set_child(
-            "Title",
-            label("Video")
-                .set_font_size(26.0)
-                .set_text_color(UiColor::WHITE),
-        )
+    let tab = |card: &str| format!("{VIDEO_CARDS}/{card}");
+    let camera = settings_card("Camera", None)
         .set_child(
             "FreeCameraFollowsPlane",
             settings_toggle_row(
                 app,
-                "Video",
+                &tab("Camera"),
                 "FreeCameraFollowsPlane",
                 "Free camera follows plane",
                 |settings| settings.free_camera_follows_plane,
@@ -256,7 +262,7 @@ fn video_settings(app: &mut App) -> UiNode {
             "HeadGReaction",
             settings_slider_row(
                 app,
-                "Video",
+                &tab("Camera"),
                 "HeadGReaction",
                 "Cockpit head G reaction",
                 SliderRange {
@@ -273,7 +279,7 @@ fn video_settings(app: &mut App) -> UiNode {
             "BuffetShake",
             settings_slider_row(
                 app,
-                "Video",
+                &tab("Camera"),
                 "BuffetShake",
                 "Cockpit buffet shake",
                 SliderRange {
@@ -290,7 +296,7 @@ fn video_settings(app: &mut App) -> UiNode {
             "CockpitViewPitch",
             settings_slider_row(
                 app,
-                "Video",
+                &tab("Camera"),
                 "CockpitViewPitch",
                 "Cockpit view angle",
                 SliderRange {
@@ -302,23 +308,25 @@ fn video_settings(app: &mut App) -> UiNode {
                 |settings| settings.cockpit_view_pitch_deg,
                 |settings, value| settings.cockpit_view_pitch_deg = value,
             ),
-        )
+        );
+
+    let display = settings_card("Display", None)
         .set_child(
             "ShowAircraftNames",
             settings_toggle_row(
                 app,
-                "Video",
+                &tab("Display"),
                 "ShowAircraftNames",
-                "Show aircraft names",
-                |settings| settings.show_aircraft_names,
-                |settings| settings.show_aircraft_names = !settings.show_aircraft_names,
+                "Unit indicator",
+                |settings| settings.show_unit_indicator,
+                |settings| settings.show_unit_indicator = !settings.show_unit_indicator,
             ),
         )
         .set_child(
             "HudStaysWithJet",
             settings_toggle_row(
                 app,
-                "Video",
+                &tab("Display"),
                 "HudStaysWithJet",
                 "HUD stays with the jet",
                 |settings| settings.hud_stays_with_jet,
@@ -329,65 +337,296 @@ fn video_settings(app: &mut App) -> UiNode {
             "Vsync",
             settings_toggle_row(
                 app,
-                "Video",
+                &tab("Display"),
                 "Vsync",
                 "Vsync",
                 |settings| settings.vsync,
                 |settings| settings.vsync = !settings.vsync,
             ),
+        );
+
+    const GRAPHICS_HINT: &str = "Left: lighter on performance - right: better looking";
+    let mut shadows = settings_card("Shadows", Some(GRAPHICS_HINT));
+    let mut water = settings_card("Water", Some(GRAPHICS_HINT));
+    for row in STEP_ROWS {
+        let node = step_slider_row(app, row);
+        match row.card {
+            "Shadows" => shadows = shadows.set_child(row.key, node),
+            _ => water = water.set_child(row.key, node),
+        }
+    }
+
+    UiNode::container()
+        .set_orientation(Orientation::Vertical)
+        .set_background_color(Color::TRANSPARENT)
+        // Grow, so the cards below have a bounded height to scroll in
+        .set_size(SizeValue::Grow, SizeValue::Grow)
+        .set_gap(20.0)
+        .set_child(
+            "Title",
+            label("Video")
+                .set_font_size(26.0)
+                .set_text_color(Color::WHITE),
         )
-        .set_child("ShadowQuality", shadow_quality_row(app))
+        .set_child(
+            "Cards",
+            UiNode::container()
+                .set_orientation(Orientation::Vertical)
+                .set_background_color(Color::TRANSPARENT)
+                .set_size(SizeValue::Grow, SizeValue::Grow)
+                // A gutter for the scrollbar, as on the Controller page
+                .set_padding([0.0, 0.0, 0.0, 16.0])
+                .set_gap(14.0)
+                .set_scrollable(true)
+                .set_child("Camera", camera)
+                .set_child("Display", display)
+                .set_child("Shadows", shadows)
+                .set_child("Water", water),
+        )
 }
 
-/// Video > Shadow quality: the preset's name between two step arrows, like
-/// the head-tracking method. Each step takes effect at once (in the pause
-/// menu, on the flight behind it).
-fn shadow_quality_row(app: &mut App) -> UiNode {
-    let selected = GAME_SETTINGS.lock().unwrap().shadow_quality;
-    settings_row(app, "Shadow quality").set_child(
-        "Control",
-        UiNode::container()
-            .set_orientation(Orientation::Horizontal)
-            .set_background_color(UiColor::TRANSPARENT)
-            .set_size(SizeValue::Fit, SizeValue::Fit)
-            .set_child_anchor(Anchor::Start, Anchor::Center)
-            .set_gap(10.0)
-            .set_child(
-                "Left",
-                step_triangle(true, |ui, app| step_shadow_quality(ui, app, -1)),
-            )
-            .set_child(
-                "Middle",
-                label(selected.label())
-                    .set_text_color(METHOD_TEXT)
-                    .set_align(glyphon::cosmic_text::Align::Center)
-                    .set_size(SizeValue::Pixels(100.0), SizeValue::Fit),
-            )
-            .set_child(
-                "Right",
-                step_triangle(false, |ui, app| step_shadow_quality(ui, app, 1)),
-            ),
-    )
+/// A settings card - the Controller page's look: its title (and a line
+/// under it, when there's a `hint`), then whatever rows the caller adds,
+/// each a direct child so its path is ".../{card}/{key}".
+fn settings_card(title: &str, hint: Option<&str>) -> UiNode {
+    let mut card = UiNode::container()
+        .set_orientation(Orientation::Vertical)
+        .set_background_color(Color::Rgba(255, 255, 255, 8))
+        .set_border_width(1.0)
+        .set_border_color(Color::Rgba(255, 255, 255, 30))
+        .set_corner_radius(12.0)
+        .set_padding(18.0)
+        .set_size(SizeValue::Grow, SizeValue::Fit)
+        .set_child_anchor(Anchor::Start, Anchor::Start)
+        .set_gap(2.0)
+        .set_child(
+            "Title",
+            label(title)
+                .set_font_size(18.0)
+                .set_text_color(Color::WHITE),
+        );
+    if let Some(hint) = hint {
+        card = card.set_child(
+            "Hint",
+            label(hint)
+                .set_font_size(13.0)
+                .set_text_color(METHOD_TEXT),
+        );
+    }
+    card
 }
 
-/// Moves the shadow quality `delta` presets along (wrapping), pushes it to
-/// the renderer, and rewrites the shown name.
-fn step_shadow_quality(ui: &mut impl GameUi, app: &mut App, delta: isize) {
-    let next = {
-        let mut settings = GAME_SETTINGS.lock().unwrap();
-        let all = ShadowQuality::ALL;
-        let index = all
-            .iter()
-            .position(|quality| *quality == settings.shadow_quality)
-            .unwrap_or(0);
-        let next = all[(index as isize + delta).rem_euclid(all.len() as isize) as usize];
-        settings.shadow_quality = next;
-        next
-    };
-    crate::game_settings::apply(app);
-    let path = "Settings/Content/Video/ShadowQuality/Control/Middle";
-    if let Some(name) = ui.ui_node(path).and_then(|n| n.as_label_mut()) {
-        name.set_text(next.label());
+/// One graphics setting as a stepped slider: `steps` from the cheapest
+/// (left) to the costliest (right), the one picked shown after it. `read`
+/// None: none of them - a preset row's "Custom". Every row is in
+/// `STEP_ROWS`, so moving one redraws the others (a preset moves every
+/// setting under it; a setting turns its preset to Custom).
+#[derive(Clone, Copy)]
+struct StepRow {
+    /// The card it's on - "Shadows" or "Water".
+    card: &'static str,
+    key: &'static str,
+    name: &'static str,
+    steps: &'static [&'static str],
+    read: fn(&GameSettings) -> Option<usize>,
+    write: fn(&mut GameSettings, usize),
+}
+
+impl StepRow {
+    fn path(&self) -> String {
+        format!("Settings/Content/{VIDEO_CARDS}/{}/{}", self.card, self.key)
+    }
+
+    fn fraction(&self, index: usize) -> f32 {
+        index as f32 / (self.steps.len() - 1).max(1) as f32
+    }
+
+    fn text(&self, index: Option<usize>) -> &'static str {
+        index.and_then(|index| self.steps.get(index).copied()).unwrap_or("Custom")
+    }
+}
+
+const OFF_ON: [&str; 2] = ["Off", "On"];
+const WATER_PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
+const RIPPLE_STEPS: [&str; 3] = ["Flat", "1 layer", "2 layers"];
+const TILING_STEPS: [&str; 2] = ["Plain", "Seamless"];
+
+/// Video's graphics settings, in the order their cards show them.
+const STEP_ROWS: [StepRow; 14] = [
+    StepRow {
+        card: "Shadows",
+        key: "Quality",
+        name: "Shadow quality",
+        steps: &ShadowQuality::LABELS,
+        read: |settings| settings.shadows.quality().map(|quality| quality as usize),
+        write: |settings, index| settings.shadows = ShadowQuality::ALL[index].settings(),
+    },
+    StepRow {
+        card: "Shadows",
+        key: "Resolution",
+        name: "Resolution",
+        steps: &SHADOW_RESOLUTION_LABELS,
+        read: |settings| Some(settings.shadows.resolution),
+        // Any shadow setting moved turns them on: it's them the player wants to see
+        write: |settings, index| {
+            settings.shadows.resolution = index;
+            settings.shadows.enabled = true;
+        },
+    },
+    StepRow {
+        card: "Shadows",
+        key: "Distance",
+        name: "Distance",
+        steps: &SHADOW_DISTANCE_LABELS,
+        read: |settings| Some(settings.shadows.distance),
+        write: |settings, index| {
+            settings.shadows.distance = index;
+            settings.shadows.enabled = true;
+        },
+    },
+    StepRow {
+        card: "Shadows",
+        key: "Maps",
+        name: "Shadow maps",
+        steps: &SHADOW_MAP_LABELS,
+        read: |settings| Some(settings.shadows.maps),
+        write: |settings, index| {
+            settings.shadows.maps = index;
+            settings.shadows.enabled = true;
+        },
+    },
+    StepRow {
+        card: "Shadows",
+        key: "Smoothing",
+        name: "Edge smoothing",
+        steps: &SHADOW_SMOOTHING_LABELS,
+        read: |settings| Some(settings.shadows.smoothing),
+        write: |settings, index| {
+            settings.shadows.smoothing = index;
+            settings.shadows.enabled = true;
+        },
+    },
+    StepRow {
+        card: "Shadows",
+        key: "Near",
+        // Not lighter or heavier either way - only where the maps hand over (see game_settings::SHADOW_NEAR)
+        name: "Sharpest map reach",
+        steps: &SHADOW_NEAR_LABELS,
+        read: |settings| Some(settings.shadows.near),
+        write: |settings, index| {
+            settings.shadows.near = index;
+            settings.shadows.enabled = true;
+        },
+    },
+    StepRow {
+        card: "Shadows",
+        key: "OnGlass",
+        name: "Shadows on glass",
+        steps: &OFF_ON,
+        read: |settings| Some(settings.shadows.on_glass as usize),
+        write: |settings, index| {
+            settings.shadows.on_glass = index == 1;
+            settings.shadows.enabled = true;
+        },
+    },
+    StepRow {
+        card: "Water",
+        key: "Quality",
+        name: "Water quality",
+        steps: &WATER_PRESETS,
+        read: |settings| WaterQuality::PRESETS.iter().position(|(_, quality)| *quality == settings.water),
+        write: |settings, index| settings.water = WaterQuality::PRESETS[index].1,
+    },
+    StepRow {
+        card: "Water",
+        key: "Ripples",
+        name: "Ripples",
+        steps: &RIPPLE_STEPS,
+        read: |settings| Some(settings.water.ripples as usize),
+        write: |settings, index| settings.water.ripples = index as u32,
+    },
+    StepRow {
+        card: "Water",
+        key: "Tiling",
+        name: "Ripple tiling",
+        steps: &TILING_STEPS,
+        read: |settings| Some(settings.water.seamless as usize),
+        write: |settings, index| settings.water.seamless = index == 1,
+    },
+    StepRow {
+        card: "Water",
+        key: "FarDetail",
+        name: "Far sea detail",
+        steps: &OFF_ON,
+        read: |settings| Some(settings.water.far_detail as usize),
+        write: |settings, index| settings.water.far_detail = index == 1,
+    },
+    StepRow {
+        card: "Water",
+        key: "Gusts",
+        name: "Wind gusts",
+        steps: &OFF_ON,
+        read: |settings| Some(settings.water.gusts as usize),
+        write: |settings, index| settings.water.gusts = index == 1,
+    },
+    StepRow {
+        card: "Water",
+        key: "ColorPatches",
+        name: "Color patches",
+        steps: &OFF_ON,
+        read: |settings| Some(settings.water.color_patches as usize),
+        write: |settings, index| settings.water.color_patches = index == 1,
+    },
+    StepRow {
+        card: "Water",
+        key: "ShoreFoam",
+        name: "Shore foam",
+        steps: &OFF_ON,
+        read: |settings| Some(settings.water.shore_foam as usize),
+        write: |settings, index| settings.water.shore_foam = index == 1,
+    },
+];
+
+/// A `StepRow` on a `settings_row`: its slider, then the step picked. Like
+/// `settings_slider_row`, pressing the slider starts a drag that
+/// `update_settings_sliders` follows; it snaps from step to step.
+fn step_slider_row(app: &mut App, row: StepRow) -> UiNode {
+    let index = (row.read)(&GAME_SETTINGS.lock().unwrap());
+    settings_row(app, row.name)
+        .set_child(
+            "Slider",
+            slider(index.map_or(0.0, |index| row.fraction(index))).on_click(click(move |ui, app| {
+                SLIDER_DRAG.with(|drag| {
+                    *drag.borrow_mut() = Some(SliderDrag {
+                        row_path: row.path(),
+                        target: DragTarget::Step(row),
+                    })
+                });
+                update_settings_sliders(ui, app);
+            })),
+        )
+        .set_child(
+            "Value",
+            label(row.text(index))
+                .set_size(SizeValue::Pixels(80.0), SizeValue::Fit)
+                .set_text_color(Color::WHITE),
+        )
+}
+
+/// Moves every `StepRow`'s slider and readout to what's stored - after one
+/// of them changed what the others show. A row reading None (Custom) keeps
+/// its slider where it was.
+fn refresh_step_rows(ui: &mut impl GameUi) {
+    let settings = GAME_SETTINGS.lock().unwrap();
+    for row in STEP_ROWS {
+        let index = (row.read)(&settings);
+        let path = row.path();
+        if let (Some(index), Some(slider_node)) = (index, ui.ui_node(&format!("{path}/Slider"))) {
+            set_slider(slider_node, row.fraction(index));
+        }
+        if let Some(readout) = ui.ui_node(&format!("{path}/Value")).and_then(|n| n.as_label_mut()) {
+            readout.set_text(row.text(index));
+        }
     }
 }
 
@@ -397,14 +636,14 @@ fn head_tracking_settings(app: &mut App) -> UiNode {
     head_tracking::ensure_started(app);
 
     UiNode::container()
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_size(SizeValue::Grow, SizeValue::Fit)
         .set_gap(20.0)
         .set_child(
             "Title",
             label("Head Tracking")
                 .set_font_size(26.0)
-                .set_text_color(UiColor::WHITE),
+                .set_text_color(Color::WHITE),
         )
         .set_child("Row", head_tracking_row(app))
 }
@@ -414,11 +653,17 @@ fn head_tracking_settings(app: &mut App) -> UiNode {
 /// white. The name and the spacer are already in place; callers append the
 /// control (`Control`/`Retry`, a switch, a slider).
 fn settings_row(app: &mut App, name: &str) -> UiNode {
+    settings_row_named(app, name, 260.0)
+}
+
+/// `settings_row` with its name column `name_width` wide - for rows that
+/// share a line with something else (a card's live widget).
+fn settings_row_named(app: &mut App, name: &str, name_width: f32) -> UiNode {
     UiNode::container()
         .set_orientation(Orientation::Horizontal)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_border_width(1.0)
-        .set_border_color(UiColor::TRANSPARENT)
+        .set_border_color(Color::TRANSPARENT)
         .set_corner_radius(6.0)
         .set_padding(14.0)
         .set_size(SizeValue::Grow, SizeValue::Fit)
@@ -427,13 +672,13 @@ fn settings_row(app: &mut App, name: &str) -> UiNode {
         .set_transition(80.0)
         .on_hover(|style| {
             style
-                .set_border_color(UiColor::Rgba(255, 255, 255, 160))
-                .set_text_color(UiColor::WHITE)
+                .set_border_color(Color::Rgba(255, 255, 255, 160))
+                .set_text_color(Color::WHITE)
         })
         .set_child(
             "Name",
             label(name)
-                .set_size(SizeValue::Pixels(260.0), SizeValue::Fit)
+                .set_size(SizeValue::Pixels(name_width), SizeValue::Fit)
                 .set_text_color(METHOD_TEXT),
         )
         .set_child("Spacer", grow_spacer())
@@ -449,7 +694,7 @@ fn head_tracking_control(app: &mut App) -> UiNode {
     let selected = GAME_SETTINGS.lock().unwrap().head_tracking;
     UiNode::container()
         .set_orientation(Orientation::Horizontal)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_size(SizeValue::Fit, SizeValue::Fit)
         .set_child_anchor(Anchor::Start, Anchor::Center)
         .set_gap(10.0)
@@ -468,7 +713,7 @@ fn head_tracking_control(app: &mut App) -> UiNode {
 fn head_tracking_value(app: &mut App, selected: HeadTrackingSource) -> UiNode {
     UiNode::container()
         .set_orientation(Orientation::Horizontal)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_size(SizeValue::Fit, SizeValue::Fit)
         .set_child_anchor(Anchor::Start, Anchor::Center)
         .set_gap(8.0)
@@ -487,14 +732,14 @@ fn step_triangle(
     UiNode::container()
         .set_size(SizeValue::Pixels(22.0), SizeValue::Pixels(22.0))
         .set_child_anchor(Anchor::Center, Anchor::Center)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_border_width(0.0)
         .set_corner_radius(4.0)
         .set_transition(50.0)
         .on_hover(|style| {
             style
-                .set_background_color(UiColor::WHITE)
-                .set_text_color(UiColor::BLACK)
+                .set_background_color(Color::WHITE)
+                .set_text_color(Color::BLACK)
         })
         .on_click(click(on_click))
         .set_child(
@@ -529,14 +774,14 @@ fn retry_button(app: &mut App) -> UiNode {
         .set_size(SizeValue::Fit, SizeValue::Pixels(22.0))
         .set_child_anchor(Anchor::Center, Anchor::Center)
         .set_padding((8.0, 0.0))
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_border_width(0.0)
         .set_corner_radius(4.0)
         .set_transition(50.0)
         .on_hover(|style| {
             style
-                .set_background_color(UiColor::WHITE)
-                .set_text_color(UiColor::BLACK)
+                .set_background_color(Color::WHITE)
+                .set_text_color(Color::BLACK)
         })
         .on_click(click(|ui, app| {
             head_tracking::retry(app);
@@ -545,7 +790,7 @@ fn retry_button(app: &mut App) -> UiNode {
         .set_child(
             "Label",
             label("Retry")
-                .set_text_color(UiColor::WHITE)
+                .set_text_color(Color::WHITE)
                 .set_font_size(14.0)
                 .set_align(glyphon::cosmic_text::Align::Center)
                 .set_size(SizeValue::Fit, SizeValue::Pixels(22.0)),
@@ -630,8 +875,13 @@ impl SliderRange {
 /// and readout are, its range, and how to store what it's dragged to.
 struct SliderDrag {
     row_path: String,
-    range: SliderRange,
-    write: fn(&mut GameSettings, f32),
+    target: DragTarget,
+}
+
+/// What a slider sets: a value over a range, or one of a `StepRow`'s steps.
+enum DragTarget {
+    Value { range: SliderRange, write: fn(&mut GameSettings, f32) },
+    Step(StepRow),
 }
 
 thread_local! {
@@ -665,8 +915,7 @@ fn settings_slider_row(
                 SLIDER_DRAG.with(|drag| {
                     *drag.borrow_mut() = Some(SliderDrag {
                         row_path: row_path.clone(),
-                        range,
-                        write,
+                        target: DragTarget::Value { range, write },
                     })
                 });
                 update_settings_sliders(ui, app);
@@ -676,7 +925,7 @@ fn settings_slider_row(
             "Value",
             label(&(range.format)(value))
                 .set_size(SizeValue::Pixels(80.0), SizeValue::Fit)
-                .set_text_color(UiColor::WHITE),
+                .set_text_color(Color::WHITE),
         )
 }
 
@@ -705,17 +954,37 @@ pub(crate) fn update_settings_sliders(ui: &mut impl GameUi, app: &mut App) {
             *drag = None;
             return;
         };
-        let value = active
-            .range
-            .value_at(slider_fraction_at(slider_node, app.input.mouse_x() as f32));
-        set_slider(slider_node, active.range.fraction(value));
-        (active.write)(&mut GAME_SETTINGS.lock().unwrap(), value);
-
-        if let Some(readout) = ui
-            .ui_node(&format!("{}/Value", active.row_path))
-            .and_then(|n| n.as_label_mut())
-        {
-            readout.set_text(&(active.range.format)(value));
+        let fraction = slider_fraction_at(slider_node, app.input.mouse_x() as f32);
+        match &active.target {
+            DragTarget::Value { range, write } => {
+                let value = range.value_at(fraction);
+                set_slider(slider_node, range.fraction(value));
+                write(&mut GAME_SETTINGS.lock().unwrap(), value);
+                if let Some(readout) = ui
+                    .ui_node(&format!("{}/Value", active.row_path))
+                    .and_then(|n| n.as_label_mut())
+                {
+                    readout.set_text(&(range.format)(value));
+                }
+            }
+            DragTarget::Step(row) => {
+                // Snapped to the nearest step, the knob with it
+                let index = (fraction * (row.steps.len() - 1) as f32).round() as usize;
+                set_slider(slider_node, row.fraction(index));
+                let changed = {
+                    let mut settings = GAME_SETTINGS.lock().unwrap();
+                    let changed = (row.read)(&settings) != Some(index);
+                    if changed {
+                        (row.write)(&mut settings, index);
+                    }
+                    changed
+                };
+                if changed {
+                    // The ones the engine holds (shadows) take effect now; the sea reads its own each frame
+                    crate::game_settings::apply(app);
+                    refresh_step_rows(ui);
+                }
+            }
         }
     });
 }
@@ -759,8 +1028,15 @@ fn settings_toggle_row(
 /// entirely rather than filtered here).
 const CONTROLLER_ACTIONS_RON: &str = include_str!("../../../settings/controller.ron");
 
+/// Where the Controller page lives in the tree.
+const CONTROLLER_PAGE: &str = "Settings/Content/Controller";
+
+/// One card on the Controller page: its bindings, and (for the flight
+/// sections) the live widget that shows them working. `group` is the tab it
+/// sits under.
 #[derive(serde::Deserialize)]
 struct ControllerSection {
+    group: String,
     name: String,
     actions: Vec<String>,
 }
@@ -769,78 +1045,191 @@ fn controller_sections() -> Vec<ControllerSection> {
     ron::from_str(CONTROLLER_ACTIONS_RON).expect("Failed to parse settings/controller.ron")
 }
 
+/// The tabs, in the order the file first mentions them.
+fn controller_group_names(sections: &[ControllerSection]) -> Vec<String> {
+    let mut groups: Vec<String> = Vec::new();
+    for section in sections {
+        if !groups.contains(&section.group) {
+            groups.push(section.group.clone());
+        }
+    }
+    groups
+}
+
+/// Where `action`'s row lives inside its section's card.
+fn action_row_path(section: &ControllerSection, action: &str) -> String {
+    format!(
+        "{CONTROLLER_PAGE}/Groups/{}/{}/Body/Rows/{action}",
+        section.group, section.name
+    )
+}
+
 /// Where `action`'s settings row lives, once the page is built.
 pub(crate) fn controller_action_path(action: &str) -> Option<String> {
     controller_sections()
         .into_iter()
         .find(|section| section.actions.iter().any(|name| name == action))
-        .map(|section| format!("Settings/Content/Controller/List/{}/{action}", section.name))
+        .map(|section| action_row_path(&section, action))
 }
 
-/// One block per group (Flying, Camera, ...), each a title and then one row
-/// per action - see `controller_settings_section`.
-fn controller_settings_list(app: &mut App) -> UiNode {
-    let mut list = UiNode::container()
-        .set_background_color(UiColor::TRANSPARENT)
-        // Grow, not Fit - a bounded viewport for scroll to actually happen
-        // within (see set_scrollable's own doc comment), rather than always
-        // growing tall enough to fit every row. Right padding reserves a
-        // gutter for the scrollbar so it doesn't overlap each row's own
-        // right edge/content.
-        .set_size(SizeValue::Grow, SizeValue::Grow)
-        .set_padding([0.0, 0.0, 0.0, 16.0])
-        .set_scrollable(true);
+/// The live test widget for a section, if it has one.
+fn section_viz(section: &ControllerSection) -> Option<UiNode> {
+    match (section.group.as_str(), section.name.as_str()) {
+        ("Flight", "Stick") => Some(controller_viz::stick()),
+        ("Flight", "Rudder") => Some(controller_viz::rudder()),
+        ("Flight", "Throttle") => Some(controller_viz::throttle()),
+        _ => None,
+    }
+}
 
-    for section in controller_sections() {
-        let mut block = UiNode::container()
-            .set_orientation(Orientation::Vertical)
-            .set_background_color(UiColor::TRANSPARENT)
-            .set_size(SizeValue::Grow, SizeValue::Fit)
-            .set_gap(4.0)
-            .set_child(
-                "Title",
-                label(&section.name)
-                    .set_font_size(18.0)
-                    .set_text_color(UiColor::WHITE)
-                    .set_padding([16.0, 8.0, 4.0, 0.0]),
-            );
-        for action in section.actions {
-            block = block.set_child(&action, controller_settings_section(app, &action));
+/// The tab strip over the cards: one underlined button per group.
+fn controller_tabs(groups: &[String]) -> UiNode {
+    let mut tabs = UiNode::container()
+        .set_orientation(Orientation::Horizontal)
+        .set_background_color(Color::TRANSPARENT)
+        .set_size(SizeValue::Grow, SizeValue::Fit)
+        .set_child_anchor(Anchor::Start, Anchor::Center)
+        .set_gap(6.0);
+    for (index, group) in groups.iter().enumerate() {
+        let target = group.clone();
+        let selected = index == 0;
+        let tab = button(group, move |ui, app| open_controller_group(ui, app, &target))
+            .set_padding((14.0, 6.0))
+            .set_border_edges(BorderEdges::BOTTOM)
+            .set_border_width(2.0)
+            .set_border_color(if selected { Color::WHITE } else { Color::TRANSPARENT })
+            .set_text_color(if selected { Color::WHITE } else { Color::Rgb(160, 160, 160) })
+            .on_hover(|style| style.set_text_color(Color::WHITE));
+        tabs = tabs.set_child(group, tab);
+    }
+    tabs
+}
+
+/// Shows one tab's cards and underlines its button.
+fn open_controller_group(ui: &mut impl GameUi, _app: &mut App, group: &str) {
+    for name in controller_group_names(&controller_sections()) {
+        let selected = name == group;
+        if let Some(node) = ui.ui_node(&format!("{CONTROLLER_PAGE}/Groups/{name}")) {
+            node.set_active(selected);
         }
-        list = list.set_child(section.name, block);
+        if let Some(tab) = ui.ui_node(&format!("{CONTROLLER_PAGE}/Tabs/{name}")) {
+            let border = if selected { Color::WHITE } else { Color::TRANSPARENT };
+            let text = if selected { Color::WHITE } else { Color::Rgb(160, 160, 160) };
+            tab.update_style(|style| style.set_border_color(border).set_text_color(text));
+        }
+    }
+}
+
+/// One scrolling page of cards per tab; only the first starts shown.
+fn controller_groups(app: &mut App) -> UiNode {
+    let sections = controller_sections();
+    let names = controller_group_names(&sections);
+    let mut groups = UiNode::container()
+        .set_orientation(Orientation::Vertical)
+        .set_background_color(Color::TRANSPARENT)
+        // Grow, not Fit - a bounded viewport for scroll to actually happen
+        // within (see set_scrollable's own doc comment).
+        .set_size(SizeValue::Grow, SizeValue::Grow);
+
+    for (index, group) in names.iter().enumerate() {
+        // Right padding reserves a gutter for the scrollbar so it doesn't
+        // overlap each card's own right edge.
+        let mut page = UiNode::container()
+            .set_orientation(Orientation::Vertical)
+            .set_background_color(Color::TRANSPARENT)
+            .set_size(SizeValue::Grow, SizeValue::Grow)
+            .set_padding([0.0, 0.0, 0.0, 16.0])
+            .set_gap(14.0)
+            .set_scrollable(true);
+        for section in sections.iter().filter(|section| &section.group == group) {
+            page = page.set_child(&section.name, controller_section_card(app, section));
+        }
+        groups = groups.set_child(group, page.active(index == 0));
     }
 
-    list
+    groups
 }
 
-/// Writes each action row's live reading (see the "State" label on
-/// `controller_settings_section`). A button reads off or its strength; an
-/// axis reads how far it's leaned, so a binding can be tried without leaving
-/// the page. No-op when the settings page isn't built.
+/// A card: the section's name, then its live widget (when it has one) beside
+/// one row per action - see `controller_settings_section`.
+fn controller_section_card(app: &mut App, section: &ControllerSection) -> UiNode {
+    let mut rows = UiNode::container()
+        .set_orientation(Orientation::Vertical)
+        .set_background_color(Color::TRANSPARENT)
+        .set_size(SizeValue::Grow, SizeValue::Fit)
+        .set_gap(2.0);
+    for action in &section.actions {
+        rows = rows.set_child(action, controller_settings_section(app, action));
+    }
+
+    let mut body = UiNode::container()
+        .set_orientation(Orientation::Horizontal)
+        .set_background_color(Color::TRANSPARENT)
+        .set_size(SizeValue::Grow, SizeValue::Fit)
+        .set_child_anchor(Anchor::Start, Anchor::Start)
+        .set_gap(28.0);
+    if let Some(viz) = section_viz(section) {
+        body = body.set_child("Viz", viz);
+    }
+    body = body.set_child("Rows", rows);
+
+    UiNode::container()
+        .set_orientation(Orientation::Vertical)
+        .set_background_color(Color::Rgba(255, 255, 255, 8))
+        .set_border_width(1.0)
+        .set_border_color(Color::Rgba(255, 255, 255, 30))
+        .set_corner_radius(12.0)
+        .set_padding(18.0)
+        .set_size(SizeValue::Grow, SizeValue::Fit)
+        .set_child_anchor(Anchor::Start, Anchor::Start)
+        .set_gap(14.0)
+        .set_child(
+            "Title",
+            label(&section.name)
+                .set_font_size(18.0)
+                .set_text_color(Color::WHITE),
+        )
+        .set_child("Body", body)
+}
+
+/// Moves the flight widgets, and grows each hovered row's + button out to its
+/// full width (shrinking it back once the cursor leaves). No-op when the
+/// settings page isn't built.
 pub(crate) fn refresh_controller_states(ui: &mut impl GameUi, app: &mut App) {
+    controller_viz::update(ui, app);
+    let ease = (app.time.delta_time * ADD_EASE).min(1.0);
     for section in controller_sections() {
-        for action in section.actions {
-            let path = format!(
-                "Settings/Content/Controller/List/{}/{action}/State",
-                section.name
-            );
-            let Some(node) = ui.ui_node(&path) else {
+        for action in &section.actions {
+            let row = action_row_path(&section, action);
+            let hovered = ui.ui_node(&row).is_some_and(|node| node.is_hovered());
+            let Some(add) = ui.ui_node(&format!("{row}/Add")) else {
                 continue;
             };
-            let strength = app.input.action_strength(&action);
-            let live = strength > 0.02 || app.input.is_action_pressed(&action);
-            node.style.text_color = Some(if live {
-                UiColor::Rgb(80, 220, 120)
-            } else {
-                UiColor::Rgb(130, 130, 130)
+            let target = if hovered { ADD_WIDTH } else { 0.0 };
+            let mut width = add.width();
+            width += (target - width) * ease;
+            if (target - width).abs() < 0.5 {
+                width = target;
+            }
+            add.set_width(width);
+            // Out of the layout altogether while shut, so it leaves no gap
+            if (width > 0.0) != add.is_active() {
+                add.set_active(width > 0.0);
+            }
+            // Fades with the width, so it is already gone when it closes
+            let open = (width / ADD_WIDTH).clamp(0.0, 1.0);
+            let alpha = |max: f32| (max * open).round() as u8;
+            add.update_style(|style| {
+                style
+                    .set_background_color(Color::Rgba(255, 255, 255, alpha(28.0)))
+                    .set_border_color(Color::Rgba(255, 255, 255, alpha(45.0)))
             });
-            if let Some(label) = node.as_label_mut() {
-                let text = if live {
-                    format!("{strength:.2}")
-                } else {
-                    "off".to_owned()
-                };
-                label.set_text(&text);
+            for bar in ["H", "V"] {
+                if let Some(bar) = ui.ui_node(&format!("{row}/Add/{bar}")) {
+                    bar.update_style(|style| {
+                        style.set_background_color(Color::Rgba(255, 255, 255, alpha(230.0)))
+                    });
+                }
             }
         }
     }
@@ -853,7 +1242,7 @@ pub(crate) fn refresh_controller_states(ui: &mut impl GameUi, app: &mut App) {
 fn controller_settings_section(app: &mut App, action: &str) -> UiNode {
     let mut chips = UiNode::container()
         .set_orientation(Orientation::Horizontal)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_size(SizeValue::Fit, SizeValue::Fit)
         .set_child_anchor(Anchor::Start, Anchor::Center)
         .set_gap(6.0);
@@ -861,19 +1250,43 @@ fn controller_settings_section(app: &mut App, action: &str) -> UiNode {
         chips = chips.set_child(key, chip);
     }
 
-    let action_name = action.to_owned();
-    settings_row(app, &rebind_modal::display_name(action))
-        .set_child(
-            "State",
-            label("off")
-                .set_size(SizeValue::Pixels(48.0), SizeValue::Fit)
-                .set_align(glyphon::cosmic_text::Align::Center)
-                .set_text_color(UiColor::Rgb(130, 130, 130)),
-        )
+    let select_name = action.to_owned();
+    let add_name = action.to_owned();
+    settings_row_named(app, &rebind_modal::display_name(action), 190.0)
+        .set_padding(10.0)
         .set_child("Chips", chips)
+        .set_child("Add", add_button(add_name))
         .on_click(click(move |ui, app| {
-            select_controller_action(ui, app, &action_name)
+            select_controller_action(ui, app, &select_name)
         }))
+}
+
+/// The + at the end of a row: shut (zero wide, and out of the layout) until
+/// the row is hovered, when `refresh_controller_states` grows it out. Opens
+/// the rebind dialog to add an input to `action`.
+fn add_button(action: String) -> UiNode {
+    // A plus drawn from two bars, centered on the button
+    let bar = |width: f32, height: f32| {
+        UiNode::container()
+            .set_size(SizeValue::Pixels(width), SizeValue::Pixels(height))
+            .set_position(PositionValue::Center(0.0), PositionValue::Center(0.0))
+            .set_corner_radius(1.0)
+            .set_background_color(Color::Rgba(255, 255, 255, 0))
+    };
+    UiNode::container()
+        .set_size(SizeValue::Pixels(0.0), SizeValue::Pixels(ADD_HEIGHT))
+        .set_clip_children(true)
+        .set_background_color(Color::Rgba(255, 255, 255, 0))
+        .set_border_width(1.0)
+        .set_border_color(Color::Rgba(255, 255, 255, 0))
+        .set_corner_radius(8.0)
+        .set_child("H", bar(12.0, 2.0))
+        .set_child("V", bar(2.0, 12.0))
+        .on_click(click(move |ui, app| {
+            select_controller_action(ui, app, &action);
+            rebind_modal::open(ui, app, &action, None);
+        }))
+        .active(false)
 }
 
 /// Add input and Clear input, pinned under the scrolling list. They act on
@@ -881,7 +1294,7 @@ fn controller_settings_section(app: &mut App, action: &str) -> UiNode {
 fn controller_action_buttons(app: &mut App) -> UiNode {
     UiNode::container()
         .set_orientation(Orientation::Horizontal)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_size(SizeValue::Grow, SizeValue::Fit)
         .set_child_anchor(Anchor::Start, Anchor::Center)
         .set_gap(10.0)
@@ -922,25 +1335,25 @@ fn clear_selected_input(ui: &mut impl GameUi, app: &mut App) {
 fn paint_controller_selection(ui: &mut impl GameUi, app: &mut App) {
     let selected = SELECTED_CONTROLLER.lock().unwrap().clone();
     for section in controller_sections() {
-        for action in section.actions {
-            let path = format!("Settings/Content/Controller/List/{}/{action}", section.name);
+        for action in &section.actions {
+            let path = action_row_path(&section, action);
             let on = selected.as_deref() == Some(action.as_str());
             if let Some(row) = ui.ui_node(&path) {
                 let border = if on {
                     SELECTED_ROW
                 } else {
-                    UiColor::TRANSPARENT
+                    Color::TRANSPARENT
                 };
                 row.update_style(|style| style.set_border_color(border));
             }
             if let Some(name) = ui.ui_node(&format!("{path}/Name")) {
-                let color = if on { UiColor::WHITE } else { METHOD_TEXT };
+                let color = if on { Color::WHITE } else { METHOD_TEXT };
                 name.update_style(|style| style.set_text_color(color));
             }
             if let Some(chips) = ui.ui_node(&format!("{path}/Chips")) {
                 if let Some(container) = chips.as_container_mut() {
-                    let color = if on { UiColor::WHITE } else { CHIP_TEXT };
-                    for (_, chip) in &mut container.children {
+                    let color = if on { Color::WHITE } else { CHIP_TEXT };
+                    for (_, chip) in container.children_mut() {
                         chip.update_style(|style| style.set_text_color(color));
                     }
                 }
@@ -957,7 +1370,7 @@ pub(crate) fn refresh_controller_chips(ui: &mut impl GameUi, app: &mut App, acti
     };
     if let Some(node) = ui.ui_node(&path) {
         if let Some(container) = node.as_container_mut() {
-            container.children = chips;
+            container.set_children(chips);
         }
     }
     paint_controller_selection(ui, app);
@@ -988,15 +1401,15 @@ pub(crate) fn refresh_controller_chips(ui: &mut impl GameUi, app: &mut App, acti
 /// their own size (the modal's Grow-width "Bind" button) just set it directly.
 pub fn keycap_style(node: UiNode) -> UiNode {
     node.set_padding((10.0, 6.0))
-        .set_background_color(UiColor::Rgba(255, 255, 255, 28))
-        .set_border_color(UiColor::Rgba(255, 255, 255, 45))
-        .set_text_color(UiColor::Rgb(220, 220, 220))
+        .set_background_color(Color::Rgba(255, 255, 255, 28))
+        .set_border_color(Color::Rgba(255, 255, 255, 45))
+        .set_text_color(Color::Rgb(220, 220, 220))
         .set_align(glyphon::cosmic_text::Align::Center)
         .set_corner_radius(8.0)
         .on_hover(|s| {
-            s.set_background_color(UiColor::Rgba(255, 255, 255, 225))
-                .set_border_color(UiColor::WHITE)
-                .set_text_color(UiColor::Rgb(20, 20, 20))
+            s.set_background_color(Color::Rgba(255, 255, 255, 225))
+                .set_border_color(Color::WHITE)
+                .set_text_color(Color::Rgb(20, 20, 20))
         })
         .set_transition(120.0)
 }
@@ -1086,14 +1499,14 @@ fn show_level(ui: &mut impl GameUi, app: &mut App, id: &str) {
         if let Some(button) = ui.ui_node(&format!("Play Select/Main/Sidebar/List/{}", other.id)) {
             let selected = other.id == id;
             let border = if selected {
-                UiColor::WHITE
+                Color::WHITE
             } else {
-                UiColor::TRANSPARENT
+                Color::TRANSPARENT
             };
             let text = if selected {
-                UiColor::WHITE
+                Color::WHITE
             } else {
-                UiColor::Rgb(200, 200, 200)
+                Color::Rgb(200, 200, 200)
             };
             button.update_style(|s| s.set_border_color(border).set_text_color(text));
         }
@@ -1113,7 +1526,7 @@ fn show_level(ui: &mut impl GameUi, app: &mut App, id: &str) {
 fn play_select_ui(app: &mut App) -> UiNode {
     let mut level_list = UiNode::container()
         .set_orientation(Orientation::Vertical)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_size(SizeValue::Grow, SizeValue::Grow)
         .set_gap(6.0)
         .set_scrollable(true);
@@ -1125,19 +1538,19 @@ fn play_select_ui(app: &mut App) -> UiNode {
 
     UiNode::container()
         .set_orientation(Orientation::Vertical)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_size(SizeValue::Grow, SizeValue::Grow)
         .set_child(
             "Main",
             UiNode::container()
-                .set_background_color(UiColor::TRANSPARENT)
+                .set_background_color(Color::TRANSPARENT)
                 .set_size(SizeValue::Grow, SizeValue::Grow)
                 .set_orientation(Orientation::Horizontal)
                 .set_child(
                     "Sidebar",
                     UiNode::container()
                         .set_orientation(Orientation::Vertical)
-                        .set_background_color(UiColor::TRANSPARENT)
+                        .set_background_color(Color::TRANSPARENT)
                         // A bit wider than Settings' own 240px sidebar - level
                         // names run longer than a settings tab label.
                         .set_size(SizeValue::Pixels(320.0), SizeValue::Grow)
@@ -1148,7 +1561,7 @@ fn play_select_ui(app: &mut App) -> UiNode {
                             "Title",
                             label("Select Mission")
                                 .set_font_size(32.0)
-                                .set_text_color(UiColor::WHITE),
+                                .set_text_color(Color::WHITE),
                         )
                         .set_child("List", level_list),
                 )
@@ -1156,7 +1569,7 @@ fn play_select_ui(app: &mut App) -> UiNode {
                     "Content",
                     UiNode::container()
                         .set_orientation(Orientation::Vertical)
-                        .set_background_color(UiColor::TRANSPARENT)
+                        .set_background_color(Color::TRANSPARENT)
                         .set_size(SizeValue::Grow, SizeValue::Grow)
                         .set_padding([60.0, 20.0, 20.0, 60.0])
                         .set_child_anchor(Anchor::Start, Anchor::Start)
@@ -1164,8 +1577,8 @@ fn play_select_ui(app: &mut App) -> UiNode {
                         .set_child(
                             "Image",
                             UiNode::container()
-                                .set_background_color(UiColor::Rgba(255, 255, 255, 10))
-                                .set_border_color(UiColor::Rgba(255, 255, 255, 30))
+                                .set_background_color(Color::Rgba(255, 255, 255, 10))
+                                .set_border_color(Color::Rgba(255, 255, 255, 30))
                                 .set_border_width(1.0)
                                 .set_corner_radius(10.0)
                                 .set_size(SizeValue::Grow, SizeValue::Pixels(260.0))
@@ -1173,7 +1586,7 @@ fn play_select_ui(app: &mut App) -> UiNode {
                                 .set_child(
                                     "Placeholder",
                                     label("No preview available")
-                                        .set_text_color(UiColor::Rgb(140, 140, 140)),
+                                        .set_text_color(Color::Rgb(140, 140, 140)),
                                 ),
                         )
                         .set_child(
@@ -1181,13 +1594,13 @@ fn play_select_ui(app: &mut App) -> UiNode {
                             label("")
                                 .set_size(SizeValue::Grow, SizeValue::Fit)
                                 .set_font_size(28.0)
-                                .set_text_color(UiColor::WHITE),
+                                .set_text_color(Color::WHITE),
                         )
                         .set_child(
                             "Description",
                             label("")
                                 .set_size(SizeValue::Grow, SizeValue::Fit)
-                                .set_text_color(UiColor::Rgb(200, 200, 200)),
+                                .set_text_color(Color::Rgb(200, 200, 200)),
                         ),
                 ),
         )
@@ -1195,10 +1608,10 @@ fn play_select_ui(app: &mut App) -> UiNode {
             "Actions",
             UiNode::container()
                 .set_orientation(Orientation::Horizontal)
-                .set_background_color(UiColor::TRANSPARENT)
+                .set_background_color(Color::TRANSPARENT)
                 .set_border_edges(BorderEdges::TOP)
                 .set_border_width(1.0)
-                .set_border_color(UiColor::Rgba(255, 255, 255, 25))
+                .set_border_color(Color::Rgba(255, 255, 255, 25))
                 .set_size(SizeValue::Grow, SizeValue::Fit)
                 .set_padding([20.0, 20.0, 60.0, 60.0])
                 .set_child_anchor(Anchor::Start, Anchor::Center)
@@ -1211,7 +1624,7 @@ fn play_select_ui(app: &mut App) -> UiNode {
                     "Play",
                     footer_button(app, "Play", |ui, app| {
                         if let Some(selected) = SELECTED_LEVEL.lock().unwrap().clone() {
-                            crate::scenes::loading::scene::go_to(app, "play");
+                            crate::scenes::loading::scene::go_to(app, &selected.scene);
                         }
                     }),
                 ),
@@ -1240,7 +1653,7 @@ pub fn build(scene: &mut Scene, app: &mut App) {
     let main_menu = UiNode::container()
         .set_size(SizeValue::Grow, SizeValue::Grow)
         .set_corner_radius(0.0)
-        .set_background_color(UiColor::TRANSPARENT)
+        .set_background_color(Color::TRANSPARENT)
         .set_child(
             "Buttons",
             UiNode::container()

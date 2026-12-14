@@ -45,10 +45,16 @@ const NOISE_PERIOD: f64 = 4096.0;
 
 /// Where the camera (true world `x`, `z`) is on the sea's repeating noise
 /// (ocean.wgsl's `noise_anchor`) - in f64, so it stays precise anywhere.
-pub(super) fn write_noise_anchor(params: &mut Params, x: f64, z: f64) {
+/// Also whether the ripples' gusts are drawn (OceanSettings::gusts).
+pub(super) fn write_noise_anchor(params: &mut Params, settings: &OceanSettings, x: f64, z: f64) {
     params.insert(
         "noise_anchor".to_owned(),
-        vec![x.rem_euclid(NOISE_PERIOD) as f32, z.rem_euclid(NOISE_PERIOD) as f32, 0.0, 0.0],
+        vec![
+            x.rem_euclid(NOISE_PERIOD) as f32,
+            z.rem_euclid(NOISE_PERIOD) as f32,
+            if settings.gusts { 1.0 } else { 0.0 },
+            0.0,
+        ],
     );
 }
 
@@ -72,15 +78,15 @@ pub(super) fn write_detail(params: &mut Params, settings: &OceanSettings, height
     );
 }
 
-/// The per-pixel cost knobs and where the detail waves come from
-/// (ocean.wgsl's `tuning`).
+/// The per-pixel cost knobs, whether there's shore foam, and where the
+/// detail waves come from (ocean.wgsl's `tuning`).
 pub(super) fn write_tuning(params: &mut Params, settings: &OceanSettings) {
     params.insert(
         "tuning".to_owned(),
         vec![
             settings.pixel_full_pixels,
             settings.pixel_wave_cap.min(MAX_WAVES) as f32,
-            0.0,
+            if settings.shore_foam { 1.0 } else { 0.0 },
             if settings.textured_ripples && !settings.flat { 1.0 } else { 0.0 },
         ],
     );
@@ -140,6 +146,6 @@ pub(super) fn write_ripples(params: &mut Params, waves: &OceanWaves, x: f64, z: 
     params.insert("ripple_bias".to_owned(), vec![map.mip_bias[0] as f32, map.mip_bias[1] as f32, layer_variance as f32, 0.0]);
     params.insert(
         "look".to_owned(),
-        vec![settings.far_start.max(0.0), settings.far_end.max(settings.far_start + 1.0), settings.depth_tint.clamp(0.0, 2.0), 0.0],
+        vec![settings.far_start.max(0.0), settings.far_end.max(settings.far_start + 1.0), if settings.color_patches { settings.depth_tint.clamp(0.0, 2.0) } else { 0.0 }, 0.0],
     );
 }

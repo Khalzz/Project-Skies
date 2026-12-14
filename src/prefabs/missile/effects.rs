@@ -5,7 +5,7 @@
 
 use nalgebra::{UnitQuaternion, Vector3};
 
-use pankarta_software::app::App;
+use pankarta_software::core::app::App;
 use pankarta_software::particles::{EmissionShape, Forces, ParticleEffect};
 use pankarta_software::prelude::{Behavior, SceneAccess};
 use pankarta_software::scene_manager::node::properties::Transform3D;
@@ -23,12 +23,11 @@ pub(super) const SMOKE: &str = "smoke";
 const SMOKE_SECONDS: f32 = 18.0;
 /// The smoke trail: a puff every 1/this meters, and how many one missile's
 /// trail can hold. Its emitter is a ring - once full, each new puff replaces
-/// the oldest - so this many puffs is how long the trail can be: 4096 at
-/// 0.6 a meter is ~6.8 km, a whole burn at Mach 3 (an AIM-9X burns 5.2 s and
-/// covers ~3-4 km). Too few and the trail is wiped from behind as fast as
-/// it's laid (600 at 2.5 a meter used to keep only the last ~240 m).
-const SMOKE_PUFFS_PER_METER: f32 = 0.6;
-const SMOKE_MAX_PUFFS: u32 = 4096;
+/// the oldest - so this many puffs is how long the trail can be: 1536 at
+/// 0.22 a meter is ~7 km, a whole burn at Mach 3. Flat hexagons like the
+/// damage effects, one every ~4.5 m, born big enough to touch.
+const SMOKE_PUFFS_PER_METER: f32 = 0.22;
+const SMOKE_MAX_PUFFS: u32 = 1536;
 /// How long (s) an explosion's node is kept - its longest particle.
 const EXPLOSION_SECONDS: f32 = 6.0;
 
@@ -85,10 +84,8 @@ impl Behavior for Expires {
     }
 }
 
-/// The white smoke a rocket motor leaves. Puffs are spaced on the order of
-/// their own size: a 9 m puff every 0.3 m meant dozens of them covered each
-/// pixel, and that overdraw is what a launch cost. A soft billboard, not a
-/// faceted ball, so the ones that do overlap stay cheap.
+/// The white smoke a rocket motor leaves: the damage effects' look - flat
+/// hexagons facing the camera, unlit.
 fn smoke_puffs() -> ParticleEffect {
     ParticleEffect::new()
         .rate(0.0)
@@ -97,36 +94,38 @@ fn smoke_puffs() -> ParticleEffect {
         .shape(EmissionShape::Sphere { radius: 0.4 })
         .world_direction(Vector3::y())
         .cone(180.0)
-        .speed(0.5, 2.5)
+        .speed(0.5, 2.0)
         .forces(Forces { gravity: -0.02, drag: 1.0, wind: 0.5, turbulence: 0.4 })
         .spin(-30.0, 30.0)
-        // Puffs SMOKE_PUFFS_PER_METER apart, born big enough to overlap the
-        // next, so the trail reads as one unbroken line.
-        .size_over_life(1.6, 14.0)
-        .color_over_life([0.95, 0.95, 0.95, 0.7], [0.85, 0.85, 0.85, 0.0])
-        .lit()
+        .faceted(6)
+        // Puffs SMOKE_PUFFS_PER_METER apart, born big enough to touch the
+        // next, so the trail reads as one line.
+        .size_over_life(4.5, 14.0)
+        .color_over_life([0.95, 0.95, 0.95, 0.75], [0.85, 0.85, 0.85, 0.0])
         .max_particles(SMOKE_MAX_PUFFS)
 }
 
-/// A warhead going off: a quick fireball and a puff of dark smoke.
+/// A warhead going off: a quick fireball and a puff of dark smoke - a few
+/// big flat hexagons each.
 fn explosion_emitters() -> ParticleEmitters {
     let fireball = ParticleEffect::new()
         .rate(0.0)
-        .burst(40, None)
+        .burst(6, None)
         .lifetime(0.3, 0.8)
         .shape(EmissionShape::Sphere { radius: 2.0 })
         .world_direction(Vector3::y())
         .cone(180.0)
-        .speed(15.0, 45.0)
+        .speed(10.0, 25.0)
         .drag(4.0)
-        .size_over_life(4.0, 14.0)
+        .faceted(6)
+        .size_over_life(10.0, 22.0)
         .color_over_life([1.0, 0.65, 0.25, 1.0], [0.6, 0.15, 0.05, 0.0])
         .brightness(6.0)
         .additive()
-        .max_particles(40);
+        .max_particles(6);
     let smoke = ParticleEffect::new()
         .rate(0.0)
-        .burst(25, None)
+        .burst(5, None)
         .lifetime(3.5, EXPLOSION_SECONDS)
         .shape(EmissionShape::Sphere { radius: 3.0 })
         .world_direction(Vector3::y())
@@ -134,10 +133,9 @@ fn explosion_emitters() -> ParticleEmitters {
         .speed(5.0, 15.0)
         .forces(Forces { gravity: -0.1, drag: 1.5, wind: 1.0, turbulence: 0.3 })
         .faceted(6)
-        .size_over_life(5.0, 22.0)
+        .size_over_life(10.0, 32.0)
         .color_over_life([0.12, 0.11, 0.1, 0.8], [0.3, 0.3, 0.3, 0.0])
-        .lit()
-        .max_particles(25);
+        .max_particles(5);
     ParticleEmitters::new()
         .add("fireball", Emitter::particles(fireball))
         .add("smoke", Emitter::particles(smoke))

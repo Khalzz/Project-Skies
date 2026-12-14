@@ -11,7 +11,7 @@ use nalgebra::{UnitQuaternion, Vector3};
 use pankarta_software::physics::{compute_principal_inertia, PhysicsWorld};
 use pankarta_software::scene_manager::scene_nodes::child_id;
 use pankarta_software::prelude::*;
-use pankarta_software::rendering::gizmos::GizmoColor;
+use pankarta_software::gizmos::GizmoColor;
 use pankarta_software::scene_manager::node::properties::Parent;
 use sdl2::sys::{KeyCode, SDL_Keycode};
 use std::collections::HashMap;
@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use crate::prefabs::plane::transponder::Transponder;
 
 use super::super::utils;
+use super::super::Destroyed;
 
 /// What the radar knows a contact is. The radar has no coalition of its own yet, so it can't
 /// say friend or foe - only which coalition the contact's IFF answered with.
@@ -292,10 +293,10 @@ impl Radar {
 /// The trailer: frame, drawbar, axle with two wheels and fenders, the electronics shelter,
 /// four outrigger legs and the turntable the antenna sits on. Facing +Z (the tow side).
 fn trailer() -> Model {
-    let dark = Material::standard().color(UiColor::Rgb(30, 30, 30));
-    let steel = Material::standard().color(UiColor::Rgb(60, 65, 55));
+    let dark = Material::standard().color(Color::Rgb(30, 30, 30));
+    let steel = Material::standard().color(Color::Rgb(60, 65, 55));
     let mut model = Model::new()
-        .material(Material::standard().color(UiColor::Rgb(90, 105, 70))) // default for every part
+        .material(Material::standard().color(Color::Rgb(90, 105, 70))) // default for every part
         .part(
             "frame",
             Mesh::cube()
@@ -440,11 +441,11 @@ fn trailer() -> Model {
 /// 12°, with the IFF bar along its top and its electronics behind it. Turn the whole thing
 /// with the node's rotation; the lean is the model's own transform.
 fn antenna() -> Node {
-    let dark = Material::standard().color(UiColor::Rgb(30, 30, 30));
-    let steel = Material::standard().color(UiColor::Rgb(60, 65, 55));
-    let radome = Material::standard().color(UiColor::Rgb(150, 155, 135));
+    let dark = Material::standard().color(Color::Rgb(30, 30, 30));
+    let steel = Material::standard().color(Color::Rgb(60, 65, 55));
+    let radome = Material::standard().color(Color::Rgb(150, 155, 135));
     let model = Model::new()
-        .material(Material::standard().color(UiColor::Rgb(90, 105, 70))) // default for every part
+        .material(Material::standard().color(Color::Rgb(90, 105, 70))) // default for every part
         .transform(Transform3D {
             rotation: UnitQuaternion::from_axis_angle(&Vector3::x_axis(), -12f32.to_radians()),
             ..Default::default()
@@ -513,7 +514,20 @@ const LOST_GRACE: f32 = 0.25;
 pub const RADAR_GIZMOS: &str = "radar";
 
 impl Behavior for Radar {
+    // Where each contact was last seen is a place in the world: it moves with the floating origin
+    fn on_origin_shift(&mut self, _node: &mut Node, _scene: &mut SceneAccess, _app: &mut App, shift: Vector3<f32>) {
+        for contact in self.contacts.values_mut() {
+            contact.position += shift;
+        }
+    }
+
     fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App) {
+        let _timed = pankarta_software::core::tooling::profile::scope("radar update");
+        // Destroyed: no more sweeping or seeing
+        if node.get_property::<Destroyed>().is_some() {
+            self.contacts.clear();
+            return;
+        }
         if app
             .input
             .is_pressed(InputSource::key(pankarta_software::prelude::Key::SPACE))
