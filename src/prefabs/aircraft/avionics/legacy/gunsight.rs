@@ -155,7 +155,7 @@ fn rails(impacts: &[Impact]) -> Vec<(Vector2<f32>, Vector2<f32>)> {
 }
 
 // The funnel, and the pipper at `pipper` m if there's one (see the module doc)
-pub(super) fn draw(picture: &mut Symbology, impacts: &[Impact], pipper: Option<f32>) {
+pub(in crate::prefabs::aircraft::avionics) fn draw(picture: &mut Symbology, impacts: &[Impact], pipper: Option<f32>) {
     let rails = rails(impacts);
     // Each rail one polyline, so its bends are joined smoothly
     let left: Vec<Vector2<f32>> = rails.iter().map(|rail| rail.0).collect();

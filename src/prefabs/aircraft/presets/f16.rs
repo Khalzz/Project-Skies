@@ -441,8 +441,10 @@ impl Aircraft {
         // Cameras
         let cameras = Cameras {
             first_person: vec![CameraView {
-                offset: Vector3::new(0.0, 0.97, -6.485),
-                look_at: Vector3::new(0.0, 0.97, -20.0), // straight ahead over the nose
+                // The eye high enough that the HUD's glass crest is ~3.5 deg over the nose: the gun cross sits
+                // high on it, as on the F-16 (was 0.97)
+                offset: Vector3::new(0.0, 0.99, -6.375),
+                look_at: Vector3::new(0.0, 1.02, -20.0), // just over the nose
                 fov: 70.0,
             }],
             third_person: vec![CameraView {
@@ -477,7 +479,6 @@ impl Aircraft {
                 },
             ],
         };
-        // Cameras
 
         Aircraft {
             player: true,
@@ -485,7 +486,8 @@ impl Aircraft {
             last_weapon: None,
             downed: false,
             airframe,
-            avionics: Avionics::new(Hud::f16(), Hmd::f16()),
+            // The first HUD system draws it; the new display system's definition (assets/planes/f16/hud.ron) rides along
+            avionics: Avionics::new(Hud::f16(), Hmd::f16()).with_displays("f16", "planes/f16/model/f16.glb", 14.0),
             powerplant: Powerplant::new(engines).with_fuel(fuel),
             armament,
             loadout: Some(loadout),
@@ -527,5 +529,22 @@ mod tests {
             assert!(map.stage(lever).afterburner, "{lever}");
         }
         assert!((map.thrust(0.0) - 0.03).abs() < 1e-6 && (map.thrust(1.0) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn its_hud_glass_is_the_models_mesh_not_the_measured_corners() {
+        let jet = Aircraft::f16();
+        let glass = &jet.avionics.hud.optics.glass;
+        assert_ne!(glass, &Hud::f16().optics.glass, "the model's Glass node should have replaced the preset's");
+        assert!(glass.len() >= 4 && glass.iter().all(|corner| (corner.z + 6.86).abs() < 0.1), "{glass:?}");
+    }
+
+    #[test]
+    fn its_displays_file_loads_and_has_the_modes_the_hud_draws() {
+        let jet = Aircraft::f16();
+        let displays = jet.avionics.displays.expect("assets/planes/f16/hud.ron should load");
+        for mode in ["nav", "aam", "dogfight", "ccip", "strafe"] {
+            assert!(displays.resolve("hud", mode, &Default::default()).is_some(), "{mode}");
+        }
     }
 }

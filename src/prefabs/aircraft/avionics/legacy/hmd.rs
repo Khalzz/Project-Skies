@@ -34,6 +34,8 @@ use crate::prefabs::stores::weapon::{Guidance, Seeker};
 pub const HMD_LINES: &str = "helmet_lines";
 pub const HMD_TEXT: &str = "helmet_text"; // not the old scene's "hmd_text": that one's in screen pixels
 
+// The whole helmet picture, this many times its drawn size: it fills more of the view
+const HMD_SCALE: f32 = 1.6;
 const FADE_DEG: f32 = 4.0; // past the glass's edge or the sill it fades in over this
 
 // Where things sit, in degrees off the line of sight (x right, y up)
@@ -137,75 +139,114 @@ impl Hmd {
         boresight: Option<Boresight>,
         lock: Option<Lock>,
         fox2: bool,
+        size: f32,
     ) -> Symbology {
         let mut picture = Symbology::default();
-        let at = |x: f32, y: f32| Vector2::new(deg(x), deg(y));
-
         // The cross, following the view: the seeker's line of sight, so only while there's a heat-seeker to cue
         if fox2 {
-            picture.line(at(-CROSS_ARM, 0.0), at(CROSS_ARM, 0.0));
-            picture.line(at(0.0, -CROSS_ARM), at(0.0, CROSS_ARM));
+            cross(&mut picture, size);
         }
-
-        // The bearing where the head points (straight up or down: the jet's), the speed and the altitude, boxed
-        let look = head * -Vector3::z();
-        let bearing = Vector3::new(look.x, 0.0, look.z)
-            .try_normalize(1e-3)
-            .map_or(sensors.heading, |level| level.x.atan2(-level.z).to_degrees());
-        let bearing = (bearing.rem_euclid(360.0).round() as i32) % 360;
-        let feet = sensors.pressure_altitude * hud::FEET_PER_M;
-        let readouts = [
-            (at(0.0, BEARING_UP), format!("{bearing:03}")),
-            (at(-READOUT_OUT, 0.0), format!("{:.0}", (sensors.calibrated_airspeed * hud::KNOTS_PER_MS).max(0.0))),
-            (at(READOUT_OUT, 0.0), hud::thousands((feet / 10.0).round() as i32 * 10)),
-        ];
-        for (center, text) in readouts {
-            picture.rectangle(center, Vector2::new(deg(READOUT_BOX.0), deg(READOUT_BOX.1)));
-            picture.texts.push(HudText { at: center, text, size: TEXT_SIZE, align: Align::Center, tilt: 0.0 });
-        }
-
-        match boresight {
-            Some(Boresight::Seeker) => {
-                picture.circle(Vector2::zeros(), deg(SEEKER_FIELD_DEG), 40);
-                let half = deg(DIAMOND_HALF);
-                picture.path(&[
-                    Vector2::new(0.0, half),
-                    Vector2::new(half, 0.0),
-                    Vector2::new(0.0, -half),
-                    Vector2::new(-half, 0.0),
-                    Vector2::new(0.0, half),
-                ]);
-            }
-            Some(Boresight::PastGimbal) => {
-                let reach = deg(CROSS_ARM * 1.6);
-                picture.line(Vector2::new(-reach, -reach), Vector2::new(reach, reach));
-                picture.line(Vector2::new(-reach, reach), Vector2::new(reach, -reach));
-            }
-            None => {}
-        }
-
-        // The lock: a box on it in view, or an arrow from the cross the way to turn (straight behind: down)
-        if let Some(lock) = lock {
-            let seen = head.inverse() * lock.direction;
-            let in_view = on_hud(seen).filter(|point| point.x.abs() <= half_view.x && point.y.abs() <= half_view.y);
-            match in_view {
-                Some(center) => {
-                    if lock.boxed {
-                        picture.rectangle(center, Vector2::new(deg(LOCK_HALF), deg(LOCK_HALF)));
-                    }
-                }
-                None => {
-                    let way = Vector2::new(seen.x, seen.y).try_normalize(1e-6).unwrap_or(-Vector2::y());
-                    let middle = way * deg(ARROW_OUT);
-                    let across = Vector2::new(-way.y, way.x);
-                    let (length, half_width) = (deg(ARROW_LENGTH), deg(ARROW_HALF_WIDTH));
-                    let tip = middle + way * length / 2.0;
-                    let base = middle - way * length / 2.0;
-                    picture.path(&[tip, base + across * half_width, base - across * half_width, tip]);
-                }
-            }
-        }
+        bearing(&mut picture, sensors, head, size);
+        speed(&mut picture, sensors, size);
+        altitude(&mut picture, sensors, size);
+        seeker_mark(&mut picture, boresight, size);
+        lock_mark(&mut picture, head, half_view, lock, size);
         picture
+    }
+}
+
+// A place on the head's tangent plane, from degrees off the line of sight
+pub(in crate::prefabs::aircraft::avionics) fn at(x: f32, y: f32) -> Vector2<f32> {
+    Vector2::new(deg(x), deg(y))
+}
+
+/*
+    What the picture is multiplied by: HMD_SCALE, whatever the zoom. Its sizes are degrees of the view, so zooming
+    in magnifies it with the world, like anything at infinity (its lines don't get thicker: see hud::line_width).
+    `fovy` is kept for callers that pass it.
+*/
+pub fn fixed_size(_fovy: f32) -> f32 {
+    HMD_SCALE
+}
+
+// The pieces of the picture, each on its own so a display's definition can pick them (see ../display)
+
+// A small cross in the middle
+pub(in crate::prefabs::aircraft::avionics) fn cross(picture: &mut Symbology, size: f32) {
+    picture.line(at(-CROSS_ARM, 0.0) * size, at(CROSS_ARM, 0.0) * size);
+    picture.line(at(0.0, -CROSS_ARM) * size, at(0.0, CROSS_ARM) * size);
+}
+
+fn boxed(picture: &mut Symbology, center: Vector2<f32>, text: String, size: f32) {
+    picture.rectangle(center, Vector2::new(deg(READOUT_BOX.0), deg(READOUT_BOX.1)) * size);
+    picture.texts.push(HudText { at: center, text, size: TEXT_SIZE * size, align: Align::Center, tilt: 0.0 });
+}
+
+// The bearing where the head points (straight up or down: the jet's), boxed above the cross
+pub(in crate::prefabs::aircraft::avionics) fn bearing(picture: &mut Symbology, sensors: &Sensors, head: UnitQuaternion<f32>, size: f32) {
+    let look = head * -Vector3::z();
+    let bearing = Vector3::new(look.x, 0.0, look.z)
+        .try_normalize(1e-3)
+        .map_or(sensors.heading, |level| level.x.atan2(-level.z).to_degrees());
+    boxed(picture, at(0.0, BEARING_UP) * size, format!("{:03}", (bearing.rem_euclid(360.0).round() as i32) % 360), size);
+}
+
+// The calibrated airspeed (knots), boxed left of the cross
+pub(in crate::prefabs::aircraft::avionics) fn speed(picture: &mut Symbology, sensors: &Sensors, size: f32) {
+    let knots = (sensors.calibrated_airspeed * hud::KNOTS_PER_MS).max(0.0);
+    boxed(picture, at(-READOUT_OUT, 0.0) * size, format!("{knots:.0}"), size);
+}
+
+// The altitude (feet), boxed right of it
+pub(in crate::prefabs::aircraft::avionics) fn altitude(picture: &mut Symbology, sensors: &Sensors, size: f32) {
+    let feet = sensors.pressure_altitude * hud::FEET_PER_M;
+    boxed(picture, at(READOUT_OUT, 0.0) * size, hud::thousands((feet / 10.0).round() as i32 * 10), size);
+}
+
+// The seeker's circle and diamond, or crossed out past its gimbal limit. The circle is the seeker's field of view,
+// an angle in the world: it keeps that, the diamond in it and the cross keep their size on the window
+pub(in crate::prefabs::aircraft::avionics) fn seeker_mark(picture: &mut Symbology, boresight: Option<Boresight>, size: f32) {
+    match boresight {
+        Some(Boresight::Seeker) => {
+            picture.circle(Vector2::zeros(), deg(SEEKER_FIELD_DEG), 40);
+            let half = deg(DIAMOND_HALF) * size;
+            picture.path(&[
+                Vector2::new(0.0, half),
+                Vector2::new(half, 0.0),
+                Vector2::new(0.0, -half),
+                Vector2::new(-half, 0.0),
+                Vector2::new(0.0, half),
+            ]);
+        }
+        Some(Boresight::PastGimbal) => {
+            let reach = deg(CROSS_ARM * 1.6) * size;
+            picture.line(Vector2::new(-reach, -reach), Vector2::new(reach, reach));
+            picture.line(Vector2::new(-reach, reach), Vector2::new(reach, -reach));
+        }
+        None => {}
+    }
+}
+
+// The lock: a box on it in view, or an arrow from the cross the way to turn (straight behind: down)
+pub(in crate::prefabs::aircraft::avionics) fn lock_mark(picture: &mut Symbology, head: UnitQuaternion<f32>, half_view: Vector2<f32>, lock: Option<Lock>, size: f32) {
+    let Some(lock) = lock else { return };
+    let seen = head.inverse() * lock.direction;
+    let in_view = on_hud(seen).filter(|point| point.x.abs() <= half_view.x && point.y.abs() <= half_view.y);
+    match in_view {
+        Some(center) => {
+            if lock.boxed {
+                picture.rectangle(center, Vector2::new(deg(LOCK_HALF), deg(LOCK_HALF)) * size);
+            }
+        }
+        None => {
+            let way = Vector2::new(seen.x, seen.y).try_normalize(1e-6).unwrap_or(-Vector2::y());
+            let middle = way * deg(ARROW_OUT) * size;
+            let across = Vector2::new(-way.y, way.x);
+            let (length, half_width) = (deg(ARROW_LENGTH) * size, deg(ARROW_HALF_WIDTH) * size);
+            let tip = middle + way * length / 2.0;
+            let base = middle - way * length / 2.0;
+            picture.path(&[tip, base + across * half_width, base - across * half_width, tip]);
+        }
     }
 }
 
@@ -257,8 +298,8 @@ pub fn draw(app: &mut App, picture: &Symbology, eye: Vector3<f32>, head: UnitQua
         return;
     }
     let color = [COLOR[0], COLOR[1], COLOR[2], COLOR[3] * alpha];
-    let width = hud::line_width(app, fovy);
-    hud::collimated(app, picture, (HMD_LINES, HMD_TEXT), None, eye, head, color, width);
+    let width = hud::line_width(app, true, None);
+    hud::collimated(app, picture, (HMD_LINES, HMD_TEXT), None, eye, head, color, width, false);
 }
 
 // Empties its sets: nothing shows unless it's drawn again this frame
@@ -281,7 +322,7 @@ mod tests {
 
     // The F-16's cockpit eye (see presets::f16): the HUD's glass ~40 cm ahead and a little below
     fn eye() -> Vector3<f32> {
-        Vector3::new(0.0, 0.97, -6.485)
+        Vector3::new(0.0, 1.02, -6.485)
     }
 
     #[test]
@@ -320,5 +361,24 @@ mod tests {
         assert_eq!(sill_elevation(&sill, 45.0), Some(-25.0));
         assert_eq!(sill_elevation(&sill, -90.0), Some(-40.0), "either side");
         assert_eq!(sill_elevation(&[], 45.0), None);
+    }
+
+    #[test]
+    fn its_readouts_keep_their_size_on_the_window_with_the_zoom_and_the_lock_stays_on_the_target() {
+        let sensors = Sensors::default();
+        let head = UnitQuaternion::identity();
+        let lock = Lock { direction: Vector3::new(0.1, 0.05, -1.0), boxed: true };
+        let view = Vector2::new(0.9, 0.5);
+        let at = |size: f32| Hmd::symbology(&sensors, head, view, None, Some(lock), false, size);
+        let (full, zoomed) = (at(1.0), at(0.25));
+        // The speed's box is a quarter of the size, and its text too
+        let width = |picture: &Symbology| picture.lines[1].points[1].x - picture.lines[1].points[0].x;
+        assert!((width(&zoomed) / width(&full) - 0.25).abs() < 1e-3);
+        assert!((zoomed.texts[0].size / full.texts[0].size - 0.25).abs() < 1e-3);
+        // The target's box is as small, around the same center
+        let last = |picture: &Symbology| picture.lines.last().unwrap().points.clone();
+        let center = |points: Vec<Vector2<f32>>| points.iter().sum::<Vector2<f32>>() / points.len() as f32;
+        assert!((center(last(&full)) - center(last(&zoomed))).norm() < 1e-5);
+        assert_eq!(fixed_size(70.0), fixed_size(35.0));
     }
 }

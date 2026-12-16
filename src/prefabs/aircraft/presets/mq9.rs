@@ -247,7 +247,8 @@ impl Aircraft {
             last_weapon: None,
             downed: false,
             airframe,
-            avionics: Avionics::new(Hud::f16(), Hmd::f16()),
+            // Seen through its nose camera: a screen's HUD
+            avionics: Avionics::new(Hud::screen(), Hmd::f16()),
             powerplant: Powerplant::new(engines),
             armament: Armament::none(),
             loadout: None,

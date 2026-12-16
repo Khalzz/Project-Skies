@@ -9,6 +9,7 @@ use crate::prefabs::aircraft::avionics::aoa_indexer::AoaIndexer;
 use crate::prefabs::aircraft::avionics::ar_nws::ArNws;
 use crate::prefabs::aircraft::airframe::landing_gear::landing_gear::GearState;
 use crate::prefabs::aircraft::avionics::gear_handle::GearHandle;
+use crate::prefabs::aircraft::avionics::display::{glass, DisplaySet, MountSpec};
 use crate::prefabs::aircraft::avionics::hmd::Hmd;
 use crate::prefabs::aircraft::avionics::hud::Hud;
 use crate::prefabs::aircraft::avionics::weapons::Weapons;
@@ -19,6 +20,11 @@ use crate::prefabs::aircraft::sensors::sensors::Sensors;
 pub struct Avionics {
     pub hud: Hud,
     pub hmd: Hmd,
+    // The new display system's definition (display/), loaded from the plane's hud.ron; not drawn yet - the
+    // legacy `hud` and `hmd` still are
+    pub displays: Option<DisplaySet>,
+    // Whether the HUD is drawn from `displays` (hud.ron) and not by hud.rs: switched in the multitool (F9, HUD)
+    pub use_displays: bool,
     pub aoa_indexer: AoaIndexer,
     pub ar_nws: ArNws,
     pub gear_handle: GearHandle,
@@ -30,11 +36,40 @@ impl Avionics {
         Avionics {
             hud,
             hmd,
+            displays: None,
+            use_displays: false,
             aoa_indexer: AoaIndexer::default(),
             ar_nws: ArNws::default(),
             gear_handle: GearHandle::new(GearLever::Down),
             weapons: Weapons::new(),
         }
+    }
+
+    /*
+        With the displays the plane's `hud.ron` defines. One that doesn't load or check leaves the plane without
+        them, and says why. The HUD's glass is the mesh on the node its display names, in `model` (inside the assets
+        folder) at `scale`; without one (or a model that doesn't have it) the glass stays as the preset measured it.
+    */
+    pub fn with_displays(mut self, plane: &str, model: &str, scale: f32) -> Avionics {
+        self.displays = DisplaySet::load(plane).map_err(|error| eprintln!("{error}")).ok();
+        let node = self.displays.as_ref().and_then(|set| match &set.displays.get("hud")?.mount {
+            MountSpec::Glass { node, .. } => node.clone(),
+            _ => None,
+        });
+        if let Some(node) = node {
+            let path = pankarta_software::asset_manager::asset_path(model);
+            match glass::load_glass(&path, &node, scale) {
+                Ok(pane) => self.hud.optics.glass = pane.outline,
+                Err(error) => eprintln!("HUD glass from the model: {error}; keeping the preset's"),
+            }
+        }
+        self
+    }
+
+    // The plane's hud.ron read again, for editing it while the game runs: what's wrong with it, or nothing
+    pub fn reload_displays(&mut self, plane: &str) -> Result<(), String> {
+        self.displays = Some(DisplaySet::load(plane)?);
+        Ok(())
     }
 
     // Every physics step, after the sensors read; `gear`: the gear handle and where the gear is, `nws`: the

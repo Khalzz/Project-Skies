@@ -9,7 +9,7 @@ use pankarta_software::scene_manager::{
     scene::Scene,
 };
 
-use crate::ext::input::InputExt;
+use crate::ext::input::{mouse_in_ui, InputExt};
 use crate::game_settings::GAME_SETTINGS;
 use crate::head_tracking;
 use crate::prefabs::aircraft::aircraft::Aircraft;
@@ -75,7 +75,7 @@ const LOOK_BEHIND: (f32, f32, f32, f32) = (0.15, 0.05, 0.08, 2.0);
 const CRASH_CUT_OUTSIDE: bool = false;
 const CRASH_SEEN: f32 = 0.04; // s of the hit seen before it starts going black
 const CRASH_BLACKOUT: f32 = 0.06; // s it then takes to go black
-const MAX_HEAD_FORWARD: f32 = 0.12; // m from the resting eye: further and it's into the HUD's glass
+const MAX_HEAD_FORWARD: f32 = 0.23; // m from the resting eye: further and it's into the HUD's glass (~0.42 m ahead of the eye at the crest, 0.19 left clear)
 const CRASH_DARK: f32 = 0.7; // s it stays black once the pilot's vision is gone
 const CRASH_FADE_IN: f32 = 1.5; // s the fire takes to come out of the black
 const FIRE_VIEW: (f32, f32, f32) = (40.0, 12.0, 5.0); // m out, up, and how high over the wreck it looks
@@ -205,6 +205,32 @@ impl Camera {
         self.crash = None;
         self.index = 0;
         self.placed = false;
+    }
+
+    // The kind of view shown, and which of the unit's views of it
+    pub fn view_selection(&self) -> (CameraKind, usize) {
+        (self.kind, self.index)
+    }
+
+    // Back on the jet, in that view
+    pub fn show(&mut self, kind: CameraKind, index: usize) {
+        self.set_free(None);
+        // Out of the crash's view, into the usual ones
+        if let Some(crash) = self.crash.as_mut() {
+            crash.seen_out = true;
+        }
+        self.kind = kind;
+        self.index = index;
+        self.placed = false;
+        self.yaw = 0.0;
+        self.pitch = 0.0;
+        self.cockpit_look = Vector2::zeros();
+        self.fov = None;
+    }
+
+    // The zoom back to the view's own field of view
+    pub fn reset_zoom(&mut self) {
+        self.fov = None;
     }
 
     // The free camera on (where it starts flying from) or off - and the player's jet told
@@ -409,28 +435,14 @@ impl Behavior for Camera {
         }
 
         if let Some(kind) = pressed {
-            // A view key: back on the jet, in that view
-            self.set_free(None);
-            // Out of the crash's view, into the usual ones
-            if let Some(crash) = self.crash.as_mut() {
-                crash.seen_out = true;
-            }
-            if kind == self.kind {
-                self.index += 1;
-            } else {
-                self.kind = kind;
-                self.index = 0;
-            }
-            self.placed = false;
-            self.yaw = 0.0;
-            self.pitch = 0.0;
-            self.cockpit_look = Vector2::zeros();
-            self.fov = None;
+            // A view key: that view, or its next one if it's the one shown
+            let index = if kind == self.kind { self.index + 1 } else { 0 };
+            self.show(kind, index);
         }
 
         // Escape is the pause menu's (it frees the mouse and locks it again on resume); a click takes a mouse let
         // go some other way (the window losing focus) back
-        if app.input.mouse_left_button_just_pressed() {
+        if app.input.mouse_left_button_just_pressed() && !mouse_in_ui() {
             app.window.set_cursor_locked(true);
         }
 
@@ -600,7 +612,7 @@ impl Behavior for Camera {
         };
 
         let (now, wanted) = self.fov.get_or_insert((view_fov, view_fov));
-        let scroll = app.input.mouse_scroll_y();
+        let scroll = if mouse_in_ui() { 0.0 } else { app.input.mouse_scroll_y() };
         *wanted *= 1.0 - scroll * ZOOM_STEP;
         // "zoom_in"/"zoom_out" held: narrows or widens it at a steady share per second, so it feels the same at
         // either end of the range

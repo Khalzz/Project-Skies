@@ -32,6 +32,7 @@ pub enum Coalition {
 pub struct Battleground {
     player_id: Option<String>,
     units: Vec<String>,
+    spawned: usize, // how many there have been, so no two get the same id
 }
 
 impl Battleground {
@@ -39,6 +40,7 @@ impl Battleground {
         Battleground {
             player_id: Some("Example for now".to_owned()),
             units: vec![],
+            spawned: 0,
         }
     }
 
@@ -50,7 +52,7 @@ impl Battleground {
         transform: Transform3D,
         coalition: Coalition,
     ) -> Result<String, String> {
-        let id = format!("{coalition:?}-{}", self.units.len()).to_lowercase();
+        let id = format!("{coalition:?}-{}", self.spawned).to_lowercase();
 
         let node = match unit {
             BattleUnit::Aircraft { unit } => unit.prefab(app, id.clone(), transform),
@@ -62,6 +64,7 @@ impl Battleground {
 
         scene.spawn_node(app, node.with_property(coalition))?;
         self.units.push(id.clone());
+        self.spawned += 1;
         Ok(id)
     }
 
@@ -79,5 +82,20 @@ impl Battleground {
 
     pub fn get_units(&mut self) -> Vec<String> {
         self.units.clone()
+    }
+
+    pub fn units(&self) -> &[String] {
+        &self.units
+    }
+
+    pub fn player(&self) -> Option<&str> {
+        self.player_id.as_deref()
+    }
+
+    // Takes a unit out of the level, with what was put down beside it
+    pub fn remove(&mut self, scene: &mut Scene, app: &mut App, id: &str) {
+        scene.despawn_node(app, &format!("{id}-chocks"));
+        scene.despawn_node(app, id);
+        self.units.retain(|unit| unit != id);
     }
 }

@@ -36,4 +36,13 @@ impl Cameras {
             CameraKind::Cinematic => &self.cinematic,
         }
     }
+
+    // For tuning them while the game runs (see the multitool)
+    pub fn of_mut(&mut self, kind: CameraKind) -> &mut [CameraView] {
+        match kind {
+            CameraKind::FirstPerson => &mut self.first_person,
+            CameraKind::ThirdPerson => &mut self.third_person,
+            CameraKind::Cinematic => &mut self.cinematic,
+        }
+    }
 }

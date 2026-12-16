@@ -14,9 +14,6 @@ use crate::prefabs::plane::aircraft_physics::AircraftPhysics;
 use crate::prefabs::plane::aircraft_spec::AircraftSpec;
 use crate::prefabs::plane::controls::PlaneControls;
 use crate::prefabs::plane::messages::{AircraftEvent, AircraftState};
-use pankarta_software::physics::physics_resources::{
-    load_physics_from_definitions, PhysicsObjectDef,
-};
 
 /// The physics thread's step.
 const STEP: f32 = 1.0 / 120.0;
@@ -67,29 +64,21 @@ impl Sim {
         // its physics half; the engine's, for the body.
         let described_colliders = physics.colliders.clone();
         let (body, engine_colliders) = physics.to_engine();
-        let def = PhysicsObjectDef {
-            id: "f16".to_owned(),
-            position: Vector3::new(0.0, altitude, 0.0),
-            rotation,
-            body,
-            colliders: engine_colliders.iter().cloned().collect(),
-            layers: Vec::new(),
-            follows_node: false,
-        };
-
+        // Built here the way the engine's physics builds a node's body (its
+        // own loader is crate-private): the body placed where the jet is,
+        // with its colliders on it.
         let mut bodies = RigidBodySet::new();
         let mut colliders = ColliderSet::new();
-        let mut elements = std::collections::HashMap::new();
-        load_physics_from_definitions(
-            std::slice::from_ref(&def),
-            &mut colliders,
-            &mut bodies,
-            &mut elements,
+        let handle = bodies.insert(
+            body.position(Isometry::from_parts(
+                Vector3::new(0.0, altitude, 0.0).into(),
+                rotation,
+            ))
+            .build(),
         );
-        let handle = elements["f16"]
-            .as_ref()
-            .expect("the jet has a body")
-            .rigidbody_handle;
+        for collider in engine_colliders.iter() {
+            colliders.insert_with_parent(collider.builder.clone().build(), handle, &mut bodies);
+        }
 
         let behaviors: Vec<Box<dyn PhysicsBehavior>> = vec![Box::new(AircraftPhysics::new(
             &spec.aero,

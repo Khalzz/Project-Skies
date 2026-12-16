@@ -11,5 +11,7 @@ fn fragment(f: FragmentIn) -> vec4<f32> {
     // How much this spot is the light: the file's emissive, whatever colour it was exported in
     let mask = max(max(f.emissive.r, f.emissive.g), f.emissive.b) * params.gain;
     let glow = mask * params.tint.rgb * params.tint.a;
-    return vec4<f32>(f.lighting * f.base_color.rgb + glow, 1.0);
+    // Lit, the lens's own colour gives way to the lamp's - added on top of it, the lamp would look washed out
+    let base = f.lighting * f.base_color.rgb * (1.0 - clamp(mask, 0.0, 1.0) * params.tint.a);
+    return vec4<f32>(base + glow, 1.0);
 }

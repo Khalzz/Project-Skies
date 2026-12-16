@@ -101,6 +101,13 @@ fn set_bind_display(ui: &mut impl GameUi, app: &mut App, text: &str, color: Colo
 /// settings/input.ron, this is purely for the modal's title/settings-row text.
 pub fn display_name(action: &str) -> String {
     action.split('_').map(|word| {
+        // Abbreviations read as the cockpit writes them
+        match word {
+            "aa" => return "A-A".to_string(),
+            "ag" => return "A-G".to_string(),
+            "bvr" => return "BVR".to_string(),
+            _ => {}
+        }
         let mut chars = word.chars();
         match chars.next() {
             Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),

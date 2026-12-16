@@ -2,13 +2,15 @@ use crate::prefabs::aircraft::aircraft::Aircraft;
 use crate::prefabs::aircraft::autopilot::autopilot::{Autopilot, Speed};
 use crate::prefabs::aircraft::avionics::gunsight;
 use crate::prefabs::aircraft::avionics::hmd::{self, Hmd, HMD_LINES, HMD_TEXT};
-use crate::prefabs::aircraft::avionics::hud::{self, HUD_LINES, HUD_TEXT};
+use crate::prefabs::aircraft::avionics::hud::{self, Hud, HUD_LINES, HUD_TEXT};
+use crate::prefabs::aircraft::avionics::display;
 use crate::prefabs::aircraft::avionics::hud_cover;
 use crate::prefabs::aircraft::avionics::weapons::{MasterMode, SeekerCue, GUN};
 use crate::prefabs::bombs;
 use crate::prefabs::bullets;
 use crate::prefabs::camera;
 use crate::prefabs::camera::camera::Camera;
+use crate::prefabs::camera::camera_view::CameraKind;
 use crate::prefabs::decoys::Decoy;
 use crate::prefabs::ground_unit::{
     self,
@@ -34,6 +36,7 @@ use sdl2::sys::KeyCode;
 
 use super::battleground::battleground::Battleground;
 use super::heat_view;
+use super::multitool::MultiTool;
 use super::pause_menu;
 use super::ui;
 
@@ -45,6 +48,8 @@ pub struct Play {
     heat_view: bool,
     flight_manager: FlightManager,
     pub battleground: Battleground,
+    // F9: the development menus (see multitool)
+    multitool: MultiTool,
 }
 
 impl Play {
@@ -197,19 +202,7 @@ impl Play {
             .spawn_node(app, crate::prefabs::bullets::node())
             .unwrap();
 
-        /*
-            Every F-16 armed alike: an AIM-9X on each wingtip and outer station, a Mk-82 on each middle
-            station, the 370 gallon tanks on the wet stations. A store a station doesn't take is reported and left off (see Hardpoint::accepting).
-        */
-        let f16_loadout = LoadoutSetup::new()
-            .with("1 Left wingtip", "missiles/aim-9x")
-            .with("2 Left outer", "missiles/aim-9x")
-            .with("8 Right outer", "missiles/aim-9x")
-            .with("9 Right wingtip", "missiles/aim-9x")
-            .with("3 Left middle", "bombs/mk-82")
-            .with("7 Right middle", "bombs/mk-82")
-            .with("4 Left inner", "fuel_tanks/370-gal")
-            .with("6 Right inner", "fuel_tanks/370-gal");
+        let f16_loadout = f16_loadout();
 
         let mut battleground = Battleground::new();
 
@@ -361,8 +354,25 @@ impl Play {
             heat_view: false,
             battleground,
             flight_manager,
+            multitool: MultiTool::new(),
         }
     }
+}
+
+/*
+    Every F-16 armed alike: an AIM-9X on each wingtip and outer station, a Mk-82 on each middle
+    station, the 370 gallon tanks on the wet stations. A store a station doesn't take is reported and left off (see Hardpoint::accepting).
+*/
+pub fn f16_loadout() -> LoadoutSetup {
+    LoadoutSetup::new()
+        .with("1 Left wingtip", "missiles/aim-9x")
+        .with("2 Left outer", "missiles/aim-9x")
+        .with("8 Right outer", "missiles/aim-9x")
+        .with("9 Right wingtip", "missiles/aim-9x")
+        .with("3 Left middle", "bombs/mk-82")
+        .with("7 Right middle", "bombs/mk-82")
+        .with("4 Left inner", "fuel_tanks/370-gal")
+        .with("6 Right inner", "fuel_tanks/370-gal")
 }
 
 /*
@@ -431,6 +441,7 @@ impl SceneBehaviour for Play {
         let _timed = pankarta_software::core::tooling::profile::scope("play update");
         // Escape: the pause menu. While it's up the game stands still, and none of the keys below do anything
         pause_menu::update(scene, app);
+        self.multitool.update(scene, app, &mut self.battleground);
         if pause_menu::is_open(app) {
             unit_indicator::update(scene, app, true);
             return;
@@ -616,6 +627,8 @@ fn weapon_symbols(
             range: range.range,
             min_range: range.min_range,
             max_range: range.max_range,
+            no_escape: range.no_escape,
+            closure: range.closure,
             top: range.scale_top,
             in_range: range.in_range,
         }),
@@ -764,6 +777,10 @@ fn hud_glass(scene: &Scene, app: &App) -> Option<hud_cover::Glass> {
         jet.get_property::<Transform3D>()?,
         jet.get_behavior::<Aircraft>()?,
     );
+    // A screen has no glass to cover the cockpit with
+    if aircraft.avionics.hud.is_screen() {
+        return None;
+    }
     let size = app.window.pixel_size;
     hud_cover::Glass::seen(
         &aircraft.avionics.hud.optics.glass,
@@ -810,6 +827,17 @@ fn draw_hud(scene: &Scene, app: &mut App) -> Option<(String, Vector3<f32>)> {
     // Where the eye is in the jet: the glass is seen from there
     let eye_in_jet = transform.rotation.inverse() * (eye.position - transform.position);
     let hud = &aircraft.avionics.hud;
+    let size = app.window.pixel_size;
+    let aspect = size.width as f32 / size.height.max(1) as f32;
+    // A screen's HUD is a display over the picture: the jet's own attitude and flight, whichever way the camera
+    // looks, spread over the whole window (no glass, no helmet)
+    if hud.is_screen() {
+        let picture = hud.screen_symbology(&sensors, hud::ScreenView { fovy: lens.fovy, aspect, rotation: eye.rotation });
+        let area = Hud::screen_area(lens.fovy, aspect);
+        let hud_view = hud::View { eye: eye.position, rotation: eye.rotation, fovy: lens.fovy, screen: true };
+        hud::draw(app, &picture, &area, &hud_view, eye.rotation);
+        return None;
+    }
     let area = hud.optics.visible(eye_in_jet);
     let weapons = weapon_symbols(scene, app, &jet.id, aircraft, transform, eye.position);
     let gravity = app.physics.gravity();
@@ -823,11 +851,21 @@ fn draw_hud(scene: &Scene, app: &mut App) -> Option<(String, Vector3<f32>)> {
             gravity,
         ),
     });
-    let picture = hud.symbology(&sensors, &area, weapons.as_ref(), gun.as_ref());
+    // Where the cockpit camera sits, without the head's movements
+    let views = aircraft.cameras.of(CameraKind::FirstPerson);
+    let resting_eye = views.get(view.view_selection().1).or(views.first()).map_or(eye_in_jet, |view| view.offset);
+    // Drawn from the plane's hud.ron when the multitool says so (and it's loaded); hud.rs otherwise
+    let from_file = aircraft.avionics.displays.as_ref().filter(|_| aircraft.avionics.use_displays).and_then(|set| {
+        let frame = display::Frame { hud, sensors: &sensors, area: &area, resting_eye, weapons: weapons.as_ref(), gun: gun.as_ref() };
+        let flags = display::flags_of(hud, weapons.as_ref());
+        display::draw(set, "hud", display::master_of(weapons.as_ref()), &flags, &frame).map(|(picture, _)| picture)
+    });
+    let picture = from_file.unwrap_or_else(|| hud.symbology(&sensors, &area, resting_eye, weapons.as_ref(), gun.as_ref()));
     let hud_view = hud::View {
         eye: eye.position,
         rotation: eye.rotation,
         fovy: lens.fovy,
+        screen: false,
     };
     hud::draw(app, &picture, &area, &hud_view, transform.rotation);
 
@@ -873,7 +911,13 @@ fn draw_hud(scene: &Scene, app: &mut App) -> Option<(String, Vector3<f32>)> {
     let fox2 = weapons_system
         .seeker()
         .is_some_and(|seeker| seeker.seeker == Seeker::InfraRed);
-    let picture = Hmd::symbology(&sensors, eye.rotation, half_view, boresight, lock, fox2);
+    // From the plane's hud.ron, when the multitool says so (as the HUD above); hmd.rs otherwise
+    let from_file = aircraft.avionics.displays.as_ref().filter(|_| aircraft.avionics.use_displays).and_then(|set| {
+        let frame = display::HmdFrame { sensors: &sensors, head: eye.rotation, half_view, boresight, lock, size: hmd::fixed_size(lens.fovy) };
+        let flags = display::Flags { fox2, ..display::flags_of(hud, weapons.as_ref()) };
+        display::draw_hmd(set, "hmd", display::master_of(weapons.as_ref()), &flags, &frame).map(|(picture, _)| picture)
+    });
+    let picture = from_file.unwrap_or_else(|| Hmd::symbology(&sensors, eye.rotation, half_view, boresight, lock, fox2, hmd::fixed_size(lens.fovy)));
     hmd::draw(app, &picture, eye.position, eye.rotation, lens.fovy, alpha);
     // The Fox-2 mode: the helmet's line of sight is the seeker's
     boresight.map(|_| (jet.id.clone(), look))

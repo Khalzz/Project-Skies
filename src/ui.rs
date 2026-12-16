@@ -145,6 +145,9 @@ pub fn card() -> UiNode {
 /// small HUD sizes than the default sans-serif, and the same on every platform.
 pub const HUD_FONT: Font = Font { family: Some("Inter"), weight: Weight::NORMAL };
 
+/// The HUD's and helmet's symbology: Inter Regular (Thin was too faint); the lines are what got thinner.
+pub const HUD_SYMBOL_FONT: Font = Font { family: Some("Inter"), weight: Weight::NORMAL };
+
 pub fn label(label: &str) -> UiNode {
   UiNode::label(label, None, None)
 }

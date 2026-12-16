@@ -1,0 +1,121 @@
+line closed=false round=false weight=1.00 -0.091,-0.099 -0.097,-0.099
+line closed=false round=false weight=1.00 -0.091,-0.090 -0.094,-0.090
+line closed=false round=false weight=1.00 -0.091,-0.081 -0.094,-0.081
+line closed=false round=false weight=1.00 -0.091,-0.072 -0.094,-0.072
+line closed=false round=false weight=1.00 -0.091,-0.064 -0.094,-0.064
+line closed=false round=false weight=1.00 -0.091,-0.055 -0.097,-0.055
+line closed=false round=false weight=1.00 -0.091,-0.046 -0.094,-0.046
+line closed=false round=false weight=1.00 -0.091,-0.038 -0.094,-0.038
+line closed=false round=false weight=1.00 -0.091,-0.029 -0.094,-0.029
+line closed=false round=false weight=1.00 -0.091,-0.020 -0.094,-0.020
+line closed=false round=false weight=1.00 -0.085,-0.057 -0.090,-0.059 -0.085,-0.062
+line closed=true round=false weight=1.00 -0.124,-0.064 -0.101,-0.064 -0.101,-0.055 -0.124,-0.055
+line closed=false round=false weight=1.00 0.091,-0.103 0.097,-0.103
+line closed=false round=false weight=1.00 0.091,-0.094 0.094,-0.094
+line closed=false round=false weight=1.00 0.091,-0.086 0.094,-0.086
+line closed=false round=false weight=1.00 0.091,-0.077 0.094,-0.077
+line closed=false round=false weight=1.00 0.091,-0.068 0.094,-0.068
+line closed=false round=false weight=1.00 0.091,-0.059 0.097,-0.059
+line closed=false round=false weight=1.00 0.091,-0.051 0.094,-0.051
+line closed=false round=false weight=1.00 0.091,-0.042 0.094,-0.042
+line closed=false round=false weight=1.00 0.091,-0.033 0.094,-0.033
+line closed=false round=false weight=1.00 0.091,-0.025 0.094,-0.025
+line closed=false round=false weight=1.00 0.091,-0.016 0.097,-0.016
+line closed=false round=false weight=1.00 0.085,-0.057 0.090,-0.059 0.085,-0.062
+line closed=true round=false weight=1.00 0.101,-0.064 0.128,-0.064 0.128,-0.055 0.101,-0.055
+line closed=false round=false weight=1.00 0.139,-0.464 0.133,-0.466
+line closed=false round=false weight=1.00 0.126,-0.468 0.120,-0.470
+line closed=false round=false weight=1.00 0.114,-0.472 0.108,-0.474
+line closed=false round=false weight=1.00 0.108,-0.474 0.105,-0.465
+line closed=false round=false weight=1.00 0.179,-0.450 0.185,-0.448
+line closed=false round=false weight=1.00 0.191,-0.446 0.197,-0.443
+line closed=false round=false weight=1.00 0.203,-0.441 0.209,-0.439
+line closed=false round=false weight=1.00 0.209,-0.439 0.206,-0.430
+line closed=false round=false weight=1.00 0.105,-0.366 0.100,-0.368
+line closed=false round=false weight=1.00 0.094,-0.370 0.088,-0.372
+line closed=false round=false weight=1.00 0.082,-0.374 0.076,-0.376
+line closed=false round=false weight=1.00 0.076,-0.376 0.073,-0.368
+line closed=false round=false weight=1.00 0.144,-0.352 0.150,-0.350
+line closed=false round=false weight=1.00 0.156,-0.348 0.162,-0.346
+line closed=false round=false weight=1.00 0.167,-0.344 0.173,-0.342
+line closed=false round=false weight=1.00 0.173,-0.342 0.170,-0.334
+line closed=false round=false weight=1.00 0.074,-0.274 -0.304,-0.405
+line closed=false round=false weight=1.00 0.112,-0.261 0.490,-0.130
+line closed=false round=false weight=1.00 0.044,-0.187 0.016,-0.196
+line closed=false round=false weight=1.00 0.016,-0.196 0.019,-0.204
+line closed=false round=false weight=1.00 0.081,-0.174 0.109,-0.164
+line closed=false round=false weight=1.00 0.109,-0.164 0.112,-0.172
+line closed=false round=false weight=1.00 0.015,-0.102 -0.012,-0.112
+line closed=false round=false weight=1.00 -0.012,-0.112 -0.010,-0.119
+line closed=false round=false weight=1.00 0.052,-0.090 0.079,-0.080
+line closed=false round=false weight=1.00 0.079,-0.080 0.082,-0.088
+line closed=false round=false weight=1.00 -0.014,-0.020 -0.041,-0.029
+line closed=false round=false weight=1.00 -0.041,-0.029 -0.038,-0.036
+line closed=false round=false weight=1.00 0.023,-0.007 0.050,0.002
+line closed=false round=false weight=1.00 0.050,0.002 0.053,-0.005
+line closed=false round=false weight=1.00 -0.042,0.063 -0.070,0.053
+line closed=false round=false weight=1.00 -0.070,0.053 -0.067,0.046
+line closed=false round=false weight=1.00 -0.006,0.076 0.021,0.085
+line closed=false round=false weight=1.00 0.021,0.085 0.024,0.078
+line closed=false round=false weight=1.00 -0.071,0.146 -0.099,0.137
+line closed=false round=false weight=1.00 -0.099,0.137 -0.096,0.129
+line closed=false round=false weight=1.00 -0.035,0.159 -0.007,0.169
+line closed=false round=false weight=1.00 -0.007,0.169 -0.005,0.161
+line closed=false round=false weight=1.00 -0.102,0.232 -0.130,0.223
+line closed=false round=false weight=1.00 -0.130,0.223 -0.127,0.215
+line closed=false round=false weight=1.00 -0.064,0.245 -0.036,0.255
+line closed=false round=false weight=1.00 -0.036,0.255 -0.034,0.247
+line closed=false round=false weight=1.00 -0.133,0.322 -0.162,0.312
+line closed=false round=false weight=1.00 -0.162,0.312 -0.159,0.304
+line closed=false round=false weight=1.00 -0.095,0.335 -0.066,0.345
+line closed=false round=false weight=1.00 -0.066,0.345 -0.064,0.337
+line closed=true round=true weight=1.00 0.009,-0.014 0.009,-0.014 0.009,-0.014 0.009,-0.013 0.009,-0.013 0.009,-0.012 0.009,-0.012 0.008,-0.012 0.008,-0.011 0.008,-0.011 0.008,-0.011 0.007,-0.011 0.007,-0.011 0.007,-0.010 0.006,-0.010 0.006,-0.010 0.006,-0.010 0.005,-0.010 0.005,-0.010 0.005,-0.010 0.004,-0.010 0.004,-0.010 0.003,-0.010 0.003,-0.010 0.003,-0.011 0.002,-0.011 0.002,-0.011 0.002,-0.011 0.002,-0.011 0.001,-0.012 0.001,-0.012 0.001,-0.012 0.001,-0.013 0.001,-0.013 0.001,-0.014 0.001,-0.014 0.001,-0.014 0.001,-0.015 0.001,-0.015 0.001,-0.015 0.001,-0.016 0.001,-0.016 0.001,-0.016 0.001,-0.017 0.002,-0.017 0.002,-0.017 0.002,-0.018 0.002,-0.018 0.003,-0.018 0.003,-0.018 0.003,-0.018 0.004,-0.018 0.004,-0.019 0.005,-0.019 0.005,-0.019 0.005,-0.019 0.006,-0.019 0.006,-0.018 0.006,-0.018 0.007,-0.018 0.007,-0.018 0.007,-0.018 0.008,-0.018 0.008,-0.017 0.008,-0.017 0.008,-0.017 0.009,-0.016 0.009,-0.016 0.009,-0.016 0.009,-0.015 0.009,-0.015 0.009,-0.015
+line closed=false round=false weight=1.00 0.001,-0.014 -0.008,-0.014
+line closed=false round=false weight=1.00 0.009,-0.014 0.018,-0.014
+line closed=false round=false weight=1.00 0.005,-0.010 0.005,-0.005
+line closed=false round=false weight=1.00 -0.046,-0.147 -0.046,-0.145
+line closed=false round=false weight=1.00 -0.027,-0.147 -0.027,-0.142
+line closed=false round=false weight=1.00 -0.008,-0.147 -0.008,-0.145
+line closed=false round=false weight=1.00 0.012,-0.147 0.012,-0.142
+line closed=false round=false weight=1.00 0.031,-0.147 0.031,-0.145
+line closed=false round=false weight=1.00 0.050,-0.147 0.050,-0.142
+line closed=true round=false weight=1.00 -0.008,-0.163 0.008,-0.163 0.008,-0.153 -0.008,-0.153
+line closed=true round=false weight=1.00 0.095,-0.123 0.131,-0.123 0.131,-0.113 0.095,-0.113
+line closed=true round=true weight=1.00 0.174,-0.101 0.174,-0.101 0.174,-0.100 0.174,-0.100 0.174,-0.099 0.174,-0.098 0.173,-0.098 0.173,-0.097 0.173,-0.097 0.172,-0.097 0.172,-0.096 0.171,-0.096 0.171,-0.095 0.170,-0.095 0.170,-0.095 0.169,-0.095 0.169,-0.095 0.168,-0.095 0.168,-0.095 0.167,-0.095 0.166,-0.095 0.166,-0.095 0.165,-0.095 0.165,-0.095 0.164,-0.095 0.164,-0.096 0.163,-0.096 0.163,-0.097 0.162,-0.097 0.162,-0.097 0.162,-0.098 0.161,-0.098 0.161,-0.099 0.161,-0.100 0.161,-0.100 0.161,-0.101 0.161,-0.101 0.161,-0.102 0.161,-0.102 0.161,-0.103 0.161,-0.104 0.161,-0.104 0.162,-0.105 0.162,-0.105 0.162,-0.106 0.163,-0.106 0.163,-0.106 0.164,-0.107 0.164,-0.107 0.165,-0.107 0.165,-0.108 0.166,-0.108 0.166,-0.108 0.167,-0.108 0.168,-0.108 0.168,-0.108 0.169,-0.108 0.169,-0.108 0.170,-0.108 0.170,-0.107 0.171,-0.107 0.171,-0.107 0.172,-0.106 0.172,-0.106 0.173,-0.106 0.173,-0.105 0.173,-0.105 0.174,-0.104 0.174,-0.104 0.174,-0.103 0.174,-0.102 0.174,-0.102
+line closed=true round=true weight=1.00 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.168,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.101 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.167,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.102 0.168,-0.101 0.168,-0.101 0.168,-0.101
+line closed=false round=false weight=1.00 0.009,-0.017 0.162,-0.098
+line closed=false round=false weight=1.00 0.161,-0.108 0.174,-0.095
+line closed=false round=false weight=1.00 0.161,-0.095 0.174,-0.108
+text -0.100,-0.099 size=0.600 right tilt=0.000 "200"
+text -0.113,-0.059 size=0.600 center tilt=0.000 "245"
+text 0.100,-0.103 size=0.600 left tilt=0.000 "4,5"
+text 0.100,-0.016 size=0.600 left tilt=0.000 "5,5"
+text 0.114,-0.059 size=0.600 center tilt=0.000 "5,000"
+text -0.096,-0.118 size=0.600 left tilt=0.000 "0.38"
+text -0.101,0.027 size=0.600 left tilt=0.000 "1.4"
+text -0.096,-0.129 size=0.600 left tilt=0.000 "CCIP"
+text -0.096,-0.141 size=0.600 left tilt=0.000 "AIM-9X"
+text 0.094,-0.474 size=0.600 center tilt=0.334 "10"
+text 0.221,-0.430 size=0.600 center tilt=0.334 "10"
+text 0.062,-0.376 size=0.600 center tilt=0.334 "5"
+text 0.184,-0.334 size=0.600 center tilt=0.334 "5"
+text 0.006,-0.204 size=0.600 center tilt=0.334 "5"
+text 0.122,-0.164 size=0.600 center tilt=0.334 "5"
+text -0.023,-0.120 size=0.600 center tilt=0.334 "10"
+text 0.092,-0.080 size=0.600 center tilt=0.334 "10"
+text -0.051,-0.037 size=0.600 center tilt=0.334 "15"
+text 0.063,0.003 size=0.600 center tilt=0.334 "15"
+text -0.080,0.046 size=0.600 center tilt=0.334 "20"
+text 0.035,0.086 size=0.600 center tilt=0.334 "20"
+text -0.110,0.129 size=0.600 center tilt=0.334 "25"
+text 0.006,0.169 size=0.600 center tilt=0.334 "25"
+text -0.141,0.215 size=0.600 center tilt=0.334 "30"
+text -0.023,0.255 size=0.600 center tilt=0.334 "30"
+text -0.173,0.304 size=0.600 center tilt=0.334 "35"
+text -0.052,0.346 size=0.600 center tilt=0.334 "35"
+text -0.027,-0.158 size=0.600 center tilt=0.000 "04"
+text 0.050,-0.158 size=0.600 center tilt=0.000 "06"
+text 0.000,-0.158 size=0.600 center tilt=0.000 "047"
+text 0.113,-0.118 size=0.600 center tilt=0.000 "R 00,800"
+text 0.094,-0.131 size=0.600 left tilt=0.000 "AL 300"
+text 0.094,-0.143 size=0.600 left tilt=0.000 "3.2KM 18S"

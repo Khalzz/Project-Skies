@@ -40,7 +40,8 @@ impl Glass {
         aspect: f32,
         (near, far): (f32, f32),
     ) -> Option<Glass> {
-        let (bottom_left, bottom_right, top_left) = (*corners.first()?, *corners.get(1)?, *corners.last()?);
+        // The rectangle round the outline, whatever the order its corners are in
+        let [bottom_left, bottom_right, top_left] = crate::prefabs::aircraft::avionics::display::glass::pane_of(corners)?.frame;
         let seen = |point: Vector3<f32>| look.inverse() * (position + attitude * point - eye);
         let origin = seen(bottom_left);
         let (across, up) = (seen(bottom_right) - origin, seen(top_left) - origin);

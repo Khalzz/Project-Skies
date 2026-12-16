@@ -489,13 +489,14 @@ impl Aircraft {
             next_weapon: app.input.is_action_just_pressed("next_weapon"),
             lock_held: app.input.is_action_pressed("toggle_lock"),
             fire_held: app.input.is_action_pressed("fire_weapon") && airborne,
-            dogfight_switch: app.input.is_action_just_pressed("dogfight_switch"),
+            bvr: app.input.is_action_just_pressed("aa_bvr"),
+            dogfight: app.input.is_action_just_pressed("aa_dogfight"),
         };
         // The gun: its rounds out of the muzzle along the nose, flying on their own from there (see prefabs::bullets).
         // Armed in A-A or A-G only (NAV is safe), and only in the air
         let gun_armed = self.avionics.weapons.mode != MasterMode::Nav && airborne;
         if let Some(gun) = self.armament.gun.as_mut() {
-            let count = gun.trigger(app.input.is_action_pressed("fire_gun") && gun_armed, app.time.delta_time);
+            let count = gun.trigger(app.input.is_action_pressed("fire_gun") && gun_armed && !crate::ext::input::mouse_in_ui(), app.time.delta_time);
             if count > 0 {
                 let muzzle = transform.position + transform.rotation * gun.muzzle;
                 let along = transform.rotation * -Vector3::z();

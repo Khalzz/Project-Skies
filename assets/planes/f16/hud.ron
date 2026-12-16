@@ -1,0 +1,85 @@
+// The F-16's displays (see src/prefabs/aircraft/avionics/display). Written to match what the first HUD system
+// draws, page by page, so the two can be compared.
+//
+// A display has COMPONENTS (a symbol and its settings, defined once), `always` (shown in every mode) and MODES.
+// A mode lists what it shows besides `always`; `change` alters a component's settings in that mode alone, and
+// `When("name", condition)` shows one only while the condition holds. The symbols and their settings are listed
+// in display/symbols.rs.
+(
+  displays: {
+    "hud": (
+      mount: Glass(node: Some("Glass")),
+      components: {
+        "airspeed": (symbol: "airspeed_tape", params: {"scales": Bool(true)}),
+        "altitude": (symbol: "altitude_tape", params: {"scales": Bool(true)}),
+        "mach": (symbol: "mach_readout"),
+        "ladder": (symbol: "pitch_ladder"),
+        "fpm": (symbol: "flight_path_marker"),
+        "heading": (symbol: "heading_tape"),
+        "boresight": (symbol: "boresight_cross"),
+        "arc": (symbol: "attitude_arc"),
+        "radar_altitude": (symbol: "radar_altitude"),
+        "data": (symbol: "data_readout"),
+        "g": (symbol: "load_factor"),
+        "status": (symbol: "weapon_status"),
+        "rounds": (symbol: "gun_rounds"),
+        "funnel": (symbol: "gun_funnel", params: {"pipper": Bool(false)}),
+        "seeker": (symbol: "seeker"),
+        "range": (symbol: "range_scale"),
+        "zone": (symbol: "launch_zone"),
+        "scan": (symbol: "vertical_scan"),
+        "pipper": (symbol: "ccip_pipper"),
+        "label_nav": (symbol: "mode_label", params: {"text": Text("NAV")}),
+        "label_aam": (symbol: "mode_label", params: {"text": Text("AAM"), "at": Pair(-10.0, -15.2)}),
+        "label_dgft": (symbol: "mode_label", params: {"text": Text("DGFT"), "at": Pair(-10.0, -15.2)}),
+        "label_ccip": (symbol: "mode_label", params: {"text": Text("CCIP"), "at": Pair(-10.0, -15.2)}),
+        "label_strf": (symbol: "mode_label", params: {"text": Text("STRF"), "at": Pair(-10.0, -15.2)}),
+      },
+      always: [Plain("airspeed"), Plain("altitude"), Plain("mach")],
+      modes: [
+        (name: "nav", master: Nav,
+          show: [Plain("ladder"), Plain("fpm"), Plain("heading"), Plain("boresight"), Plain("radar_altitude"),
+                 Plain("data"), Plain("label_nav")]),
+        // Its seeker only locked; the launch zone on the left of the altitude tape
+        (name: "aam", master: AA,
+          show: [Plain("g"), Plain("label_aam"), Plain("status"), When("rounds", GunSelected),
+                 Plain("ladder"), Plain("fpm"), Plain("heading"), Plain("seeker"), Plain("zone"), Plain("scan"),
+                 When("funnel", GunSelected)]),
+        // Close in: boxed readings, no ladder or heading, the horizon an arc
+        (name: "dogfight", master: AA, select: Some(Dogfight),
+          show: [Plain("g"), Plain("label_dgft"), Plain("status"), Plain("rounds"),
+                 Plain("boresight"), Plain("arc"), Plain("seeker"), Plain("range"), Plain("funnel")],
+          change: {"airspeed": {"scales": Bool(false)}, "altitude": {"scales": Bool(false)}}),
+        // Its page hasn't the gun cross or the funnel: the pipper, with the rounds' fall line from the marker
+        (name: "ccip", master: AG,
+          show: [Plain("g"), Plain("label_ccip"), Plain("status"),
+                 Plain("ladder"), Plain("fpm"), Plain("heading"), Plain("radar_altitude"), Plain("pipper")],
+          change: {"radar_altitude": {"flashes": Bool(false)}}),
+        (name: "strafe", master: AG, select: Some(GunSelected),
+          show: [Plain("g"), Plain("label_strf"), Plain("status"), Plain("rounds"),
+                 Plain("ladder"), Plain("fpm"), Plain("heading"), Plain("radar_altitude"), Plain("pipper")],
+          change: {"radar_altitude": {"flashes": Bool(false)}}),
+      ],
+    ),
+    // The helmet display: fixed to the head, its own components. Everything shows in every master mode for now
+    // (the cross only with a heat-seeker, and the seeker's circle and the lock only when there's something to show);
+    // the modes are where it will differ.
+    "hmd": (
+      mount: Head,
+      components: {
+        "cross": (symbol: "hmd_cross"),
+        "bearing": (symbol: "bearing_readout"),
+        "speed": (symbol: "speed_readout"),
+        "altitude": (symbol: "altitude_readout"),
+        "seeker": (symbol: "hmd_seeker"),
+        "lock": (symbol: "hmd_lock"),
+      },
+      always: [When("cross", Fox2), Plain("bearing"), Plain("speed"), Plain("altitude"), Plain("seeker"), Plain("lock")],
+      modes: [
+        (name: "nav", master: Nav),
+        (name: "aa", master: AA),
+        (name: "ag", master: AG),
+      ],
+    ),
+  },
+)

@@ -58,8 +58,10 @@
         // key again is back to NAV.
         (action: "master_mode_aa", bindings: [Key("1")]),
         (action: "master_mode_ag", bindings: [Key("2")]),
-        // In A-A: flips the HUD between the radar page and the dogfight one (the F-16's DGFT switch).
-        (action: "dogfight_switch", bindings: [Key("3")]),
+        // In A-A: the HUD's page - the radar one (BVR, what A-A opens on the first time) or the
+        // dogfight one (DGFT). A-A opens on the last one picked.
+        (action: "aa_dogfight", bindings: [Key("3")]),
+        (action: "aa_bvr", bindings: [Key("4")]),
         // Weapons: in A-A the next air-to-air weapon (round to the first), and
         // the trigger.
         (action: "next_weapon", bindings: [Key("Tab"), ControllerButton("B")]),
@@ -86,6 +88,8 @@
         // The play scene's free camera, on and off (F4): flown with the debug
         // camera keys below, the jet's controls held while it's on.
         (action: "toggle_free_camera", bindings: [Key("F4")]),
+        // The play scene's development menus (see play::multitool).
+        (action: "toggle_multitool", bindings: [Key("F9")]),
         // F5-F8: debugging and editing the map.
         // F10: the tactical map.
         // F5 / F9: the debug view - colliders, and while spectating (F2-F4)

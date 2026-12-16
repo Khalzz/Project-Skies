@@ -211,6 +211,21 @@ pub fn max_range(own: &OwnShip, target: &Contact, lock_range: f32) -> f32 {
     (3_500.0 + 12.0 * closing_speed).clamp(1_000.0, lock_range)
 }
 
+/// How far (m) a missile fired now would still reach `target` if it turned
+/// tail and ran at its own speed right away - the no-escape zone, inside the
+/// launch zone (see `max_range`).
+pub fn no_escape_range(own: &OwnShip, target: &Contact, lock_range: f32) -> f32 {
+    let line_of_sight = (target.position - own.position).normalize();
+    let running = own.velocity.dot(&line_of_sight) - target.velocity.magnitude();
+    (3_500.0 + 12.0 * running).clamp(MIN_RANGE, max_range(own, target, lock_range))
+}
+
+/// How fast (m/s) `target` and the jet are closing - + closing, - opening.
+pub fn closure(own: &OwnShip, target: &Contact) -> f32 {
+    let line_of_sight = (target.position - own.position).try_normalize(1e-6).unwrap_or_else(Vector3::zeros);
+    (own.velocity - target.velocity).dot(&line_of_sight)
+}
+
 /// Whether a missile fired now at `target` should get there - in range, not
 /// too close.
 pub fn in_range(own: &OwnShip, target: &Contact, lock_range: f32) -> bool {

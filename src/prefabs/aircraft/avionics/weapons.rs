@@ -3,9 +3,10 @@
     the trigger - the old play scene's (scenes::play_old::armament), moved onto the aircraft.
 
     - The master mode first: NAV (no weapons), A-A (master_mode_aa, 1) or A-G (master_mode_ag, 2) - the same
-      key again goes back to NAV. Entering A-A picks the first air-to-air weapon on the hardpoints.
-    - In A-A there are two pages: the radar one and the dogfight one (DGFT). The weapon picks it - the gun is
-      dogfight, a missile radar - and dogfight_switch flips it until another weapon's picked.
+      key again goes back to NAV. Each mode keeps what was set in it: going back to A-A or A-G picks the weapon
+      that was picked there last (the first one on the hardpoints the first time, or once that kind's gone).
+    - In A-A there are two pages: the radar one (BVR, the first time A-A is entered) and the dogfight one (DGFT).
+      aa_bvr and aa_dogfight pick one, whatever weapon's picked, and A-A opens on it again next time.
       Dogfight is the gun and the short-range missile together: whichever is picked, the lock keys and fire_weapon
       work the heat seeker (while there's one on board), and fire_gun the gun.
     - next_weapon: in A-A, the next kind of air-to-air weapon on the hardpoints, then the gun, round to the first.
@@ -70,7 +71,8 @@ pub struct WeaponInput {
     pub next_weapon: bool,
     pub lock_held: bool,
     pub fire_held: bool,
-    pub dogfight_switch: bool,
+    pub bvr: bool,      // in A-A: the radar page
+    pub dogfight: bool, // in A-A: the dogfight page
 }
 
 // A weapon to let go of: from which hardpoint, at what
@@ -93,6 +95,8 @@ pub struct RangeCue {
     pub range: f32,
     pub min_range: f32,
     pub max_range: f32,
+    pub no_escape: f32, // inside this even a target turning away can't outrun it (the gun's: its longest range)
+    pub closure: f32,   // m/s the target's closing at, + closing
     pub scale_top: f32,
     pub in_range: bool,
 }
@@ -108,7 +112,10 @@ pub struct Weapons {
     pub mode: MasterMode,
     pub fire_control: FireControl,
     pub selected: Option<String>, // a store id, in A-A; None: nothing to fire
-    dogfight_override: Option<bool>, // the page switched by hand; None: the weapon's own
+    aa_dogfight: bool, // the A-A page picked: dogfight, or else the radar one (BVR) - kept out of A-A too
+    // The weapon picked in A-A and in A-G when they were left - picked again on coming back
+    last_aa: Option<String>,
+    last_ag: Option<String>,
     launch_hold: f32,
     launch_hold_weapon: Option<String>,
     launch_spent: bool,
@@ -127,7 +134,9 @@ impl Weapons {
             mode: MasterMode::Nav,
             fire_control: FireControl::new(),
             selected: None,
-            dogfight_override: None,
+            aa_dogfight: false,
+            last_aa: None,
+            last_ag: None,
             launch_hold: 0.0,
             launch_hold_weapon: None,
             launch_spent: false,
@@ -150,9 +159,9 @@ impl Weapons {
         self.mode == MasterMode::AirToAir && self.selected.as_deref() == Some(GUN)
     }
 
-    // The A-A page: dogfight, or else radar
+    // The A-A page: dogfight, or else radar (BVR)
     pub fn dogfight(&self) -> bool {
-        self.mode == MasterMode::AirToAir && self.dogfight_override.unwrap_or(self.gun_selected())
+        self.mode == MasterMode::AirToAir && self.aa_dogfight
     }
 
     // The selected weapon's seeker (a guided missile's), None without one - the helmet display cues it
@@ -177,12 +186,21 @@ impl Weapons {
     ) -> Option<Launch> {
         self.clock += dt;
 
-        // The master mode: the same key again is back to NAV; leaving A-A lets the weapon and its lock go
+        // The master mode: the same key again is back to NAV. The mode left keeps its weapon, the one entered
+        // gets its own back; the lock goes
         if alive && (input.air_to_air || input.air_to_ground) {
             let wanted = if input.air_to_air { MasterMode::AirToAir } else { MasterMode::AirToGround };
+            match self.mode {
+                MasterMode::AirToAir => self.last_aa = self.selected.take(),
+                MasterMode::AirToGround => self.last_ag = self.selected.take(),
+                MasterMode::Nav => {}
+            }
             self.mode = if self.mode == wanted { MasterMode::Nav } else { wanted };
-            self.selected = None;
-            self.dogfight_override = None;
+            self.selected = match self.mode {
+                MasterMode::AirToAir => self.last_aa.clone(),
+                MasterMode::AirToGround => self.last_ag.clone(),
+                MasterMode::Nav => None,
+            };
             self.fire_control.drop_locks();
         }
         let kinds = match self.mode {
@@ -205,13 +223,18 @@ impl Weapons {
             let current = self.selected.as_ref().and_then(|selected| entries.iter().position(|entry| entry == selected));
             let next = current.map_or(0, |index| (index + 1) % entries.len());
             self.selected = entries.get(next).cloned();
-            self.dogfight_override = None;
             self.fire_control.drop_locks();
         }
-        // The gun in A-A: the radar locks for it. In A-G (strafing) there's only the pipper
-        if alive && input.dogfight_switch && self.mode == MasterMode::AirToAir {
-            self.dogfight_override = Some(!self.dogfight());
+        // The A-A page, kept until the other one's picked (leaving A-A too)
+        if alive && self.mode == MasterMode::AirToAir {
+            if input.bvr {
+                self.aa_dogfight = false;
+            }
+            if input.dogfight {
+                self.aa_dogfight = true;
+            }
         }
+        // The gun in A-A: the radar locks for it. In A-G (strafing) there's only the pipper
         let gun = self.gun_selected();
         let strafing = self.mode == MasterMode::AirToGround && self.selected.as_deref() == Some(GUN);
         let picked = self.selected.as_ref().and_then(|selected| kinds.iter().find(|(kind, _)| kind.id == *selected));
@@ -288,6 +311,8 @@ impl Weapons {
             range: range_to(contact),
             min_range: if gun_only { GUN_MIN_RANGE } else { MIN_RANGE },
             max_range: if gun_only { GUN_MAX_RANGE } else { fire_control::max_range(own, contact, lock_range) },
+            no_escape: if gun_only { GUN_MAX_RANGE } else { fire_control::no_escape_range(own, contact, lock_range) },
+            closure: fire_control::closure(own, contact),
             scale_top: lock_range,
             in_range: shoot,
         });

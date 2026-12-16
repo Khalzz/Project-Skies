@@ -56,6 +56,10 @@
         "toggle_chocks",
     ]),
     (group: "Weapons", name: "Weapons", actions: [
+        "master_mode_aa",
+        "master_mode_ag",
+        "aa_bvr",
+        "aa_dogfight",
         "next_weapon",
         "fire_weapon",
         "fire_gun",

@@ -15,3 +15,14 @@ impl InputExt for Input {
         self.action_strength(positive) - self.action_strength(negative)
     }
 }
+
+// A panel is using the mouse over the game (the multitool): it doesn't zoom, take the cursor back or fire
+static MOUSE_IN_UI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn mouse_in_ui() -> bool {
+    MOUSE_IN_UI.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_mouse_in_ui(on: bool) {
+    MOUSE_IN_UI.store(on, std::sync::atomic::Ordering::Relaxed);
+}
