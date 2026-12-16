@@ -1,6 +1,6 @@
 # ﻿Project skies
 
-[![IMAGE ALT TEXT](http://img.youtube.com/vi/3GrNc1gaZjk/0.jpg)](https://www.youtube.com/watch?v=3GrNc1gaZjk "Project Skies")
+https://github.com/user-attachments/assets/6d1d5613-7147-4743-8b46-d390138ea333
 
 Project Skies is a “Fighter plane sim-cade videogame” oriented in mixing experiences like “Ace Combat” with “DCS” or “Tiny Combat Arena”.
 
