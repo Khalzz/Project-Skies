@@ -64,6 +64,7 @@
         "fire_weapon",
         "fire_gun",
         "toggle_lock",
+        "lock_release",
         "countermeasure_single",
         "countermeasure_program",
         "countermeasure_mode",

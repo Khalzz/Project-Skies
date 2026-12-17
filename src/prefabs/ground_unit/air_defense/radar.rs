@@ -11,15 +11,15 @@ use nalgebra::{UnitQuaternion, Vector3};
 use pankarta_software::physics::{compute_principal_inertia, PhysicsWorld};
 use pankarta_software::scene_manager::scene_nodes::child_id;
 use pankarta_software::prelude::*;
-use pankarta_software::gizmos::GizmoColor;
 use pankarta_software::scene_manager::node::properties::Parent;
 use sdl2::sys::{KeyCode, SDL_Keycode};
 use std::collections::HashMap;
 
-use crate::prefabs::plane::transponder::Transponder;
+use crate::scenes::play::battleground::battleground::Coalition;
 
 use super::super::utils;
 use super::super::Destroyed;
+use super::sam::link_line;
 
 /// What the radar knows a contact is. The radar has no coalition of its own yet, so it can't
 /// say friend or foe - only which coalition the contact's IFF answered with.
@@ -27,8 +27,8 @@ use super::super::Destroyed;
 enum ContactState {
     /// Painted once - no IFF yet.
     Unidentified,
-    /// Its IFF answered: the coalition it flies for ("Blue", "Red"...).
-    Identified(String),
+    /// Its IFF answered: the coalition it flies for.
+    Identified(Coalition),
 }
 
 #[derive(Clone, Debug)]
@@ -55,6 +55,16 @@ pub struct Contact {
     pulses: u32,
 }
 
+/// What a radar tells whoever it's linked to about a contact it holds.
+#[derive(Clone, Debug)]
+pub struct Track {
+    pub id: String,
+    /// Where the beam last painted it.
+    pub position: Vector3<f32>,
+    /// The coalition its IFF answered with - none: not identified (yet, or it doesn't answer).
+    pub coalition: Option<Coalition>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Radar {
     pub detection_range: f32,
@@ -70,6 +80,22 @@ impl Radar {
             debug,
             contacts: HashMap::new(),
         }
+    }
+
+    /// Every contact it still holds (not lost) - for the units linked to it.
+    pub fn tracks(&self) -> Vec<Track> {
+        self.contacts
+            .iter()
+            .filter(|(_, contact)| contact.pulses == 0)
+            .map(|(id, contact)| Track {
+                id: id.clone(),
+                position: contact.position,
+                coalition: match contact.state {
+                    ContactState::Identified(coalition) => Some(coalition),
+                    ContactState::Unidentified => None,
+                },
+            })
+            .collect()
     }
 
     pub fn prefab(self, node: Node) -> Node {
@@ -155,6 +181,15 @@ impl Radar {
                 if !swept {
                     continue;
                 }
+                // The ground, a building, another unit between the antenna and it hides it: the beam doesn't go
+                // through. What the ray meets first has to be the contact itself (or nothing, just short of it)
+                let path = position - tip;
+                let blocked = physics
+                    .cast_ray(tip, path, path.norm(), Some(&node.id))
+                    .is_some_and(|hit| hit.node.as_deref() != Some(id) && hit.distance < path.norm() - LOS_MARGIN);
+                if blocked {
+                    continue;
+                }
 
                 match self.contacts.get_mut(id) {
                     // Seen before: painted again - and, the first time that happens on a later
@@ -165,12 +200,12 @@ impl Radar {
                         let new_pass = contact.since_painted >= 180.0 / ANTENNA_SPEED;
                         if new_pass && matches!(contact.age, ContactAge::New) {
                             contact.age = ContactAge::Old;
-                            if let Some(transponder) = scene
+                            // Its IFF answers with its team - none: it doesn't answer, still unknown
+                            if let Some(coalition) = scene
                                 .get_node(id)
-                                .and_then(|other| other.get_property::<Transponder>())
+                                .and_then(|other| other.get_property::<Coalition>())
                             {
-                                contact.state =
-                                    ContactState::Identified(transponder.coalition.clone());
+                                contact.state = ContactState::Identified(*coalition);
                             }
                         }
                         contact.position = position;
@@ -232,22 +267,19 @@ impl Radar {
         let Some((tip, _)) = self.antenna_pose(node, scene) else {
             return;
         };
-        app.gizmos.channel(RADAR_GIZMOS, |g| {
-            for contact in self.contacts.values() {
-                let opacity = 1.0 - contact.since_flash / CONTACT_FADE;
-                if opacity <= 0.0 {
-                    continue;
-                }
-                let color = match &contact.state {
-                    ContactState::Unidentified => GizmoColor::WHITE,
-                    ContactState::Identified(coalition) if coalition == "Red" => GizmoColor::RED,
-                    ContactState::Identified(coalition) if coalition == "Blue" => GizmoColor::BLUE,
-                    // Any other coalition, for now.
-                    ContactState::Identified(_) => GizmoColor::YELLOW,
-                };
-                g.line(tip, contact.position).color(color.alpha(opacity)).width(3.0);
+        for contact in self.contacts.values() {
+            let opacity = 1.0 - contact.since_flash / CONTACT_FADE;
+            if opacity <= 0.0 {
+                continue;
             }
-        });
+            let [r, g, b] = match &contact.state {
+                ContactState::Unidentified => [1.0, 1.0, 1.0],
+                ContactState::Identified(Coalition::Red) => [1.0, 0.2, 0.2],
+                ContactState::Identified(Coalition::Blue) => [0.25, 0.5, 1.0],
+                ContactState::Identified(Coalition::White) => [1.0, 0.9, 0.2],
+            };
+            link_line(app, RADAR_GIZMOS, tip, contact.position, [r, g, b, opacity], 1.2);
+        }
     }
 
     /// The radar beam: a thin, tall fan from the array out to the detection range, pointing
@@ -275,18 +307,19 @@ impl Radar {
             .chain((0..=steps).rev().map(|step| far(half_width, height(step))))
             .collect();
 
-        app.gizmos.channel(RADAR_GIZMOS, |g| {
-            g.outline(&edge).color(GizmoColor::ORANGE);
-            // From the tip to the four corners.
-            for (side, up) in [
-                (-half_width, 0.0),
-                (half_width, 0.0),
-                (-half_width, BEAM_HEIGHT),
-                (half_width, BEAM_HEIGHT),
-            ] {
-                g.line(tip, far(side, up.to_radians())).color(GizmoColor::ORANGE);
-            }
-        });
+        let orange = [1.0, 0.55, 0.1, 1.0];
+        for index in 0..edge.len() {
+            link_line(app, RADAR_GIZMOS, edge[index], edge[(index + 1) % edge.len()], orange, BEAM_LINE_WIDTH);
+        }
+        // From the tip to the four corners.
+        for (side, up) in [
+            (-half_width, 0.0),
+            (half_width, 0.0),
+            (-half_width, BEAM_HEIGHT),
+            (half_width, BEAM_HEIGHT),
+        ] {
+            link_line(app, RADAR_GIZMOS, tip, far(side, up.to_radians()), orange, BEAM_LINE_WIDTH);
+        }
     }
 }
 
@@ -510,8 +543,13 @@ const BEAM_HEIGHT: f32 = 55.0;
 const CONTACT_FADE: f32 = 1.0;
 const LOST_PULSES: u32 = 3;
 const LOST_GRACE: f32 = 0.25;
+/// Something the line of sight meets closer than this (m) to the contact is the contact's own surroundings - not
+/// what hides it.
+const LOS_MARGIN: f32 = 15.0;
 /// The gizmo channel the radars draw their beam and contacts in.
 pub const RADAR_GIZMOS: &str = "radar";
+/// How wide the beam's lines are (m) - in the same world-width line set as the SAM links (see sam::LINK_LINES).
+const BEAM_LINE_WIDTH: f32 = 2.0;
 
 impl Behavior for Radar {
     // Where each contact was last seen is a place in the world: it moves with the floating origin

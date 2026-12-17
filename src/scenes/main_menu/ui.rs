@@ -323,6 +323,17 @@ fn video_settings(app: &mut App) -> UiNode {
             ),
         )
         .set_child(
+            "ShowInfoCard",
+            settings_toggle_row(
+                app,
+                &tab("Display"),
+                "ShowInfoCard",
+                "Info card (fps, position, flight data)",
+                |settings| settings.show_info_card,
+                |settings| settings.show_info_card = !settings.show_info_card,
+            ),
+        )
+        .set_child(
             "HudStaysWithJet",
             settings_toggle_row(
                 app,

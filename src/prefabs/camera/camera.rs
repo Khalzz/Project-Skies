@@ -13,6 +13,14 @@ use crate::ext::input::{mouse_in_ui, InputExt};
 use crate::game_settings::GAME_SETTINGS;
 use crate::head_tracking;
 use crate::prefabs::aircraft::aircraft::Aircraft;
+use crate::prefabs::ground_unit::GroundUnit;
+
+// Round a ground unit, from behind and above, looking at its middle (its frame: front -Z... whichever way it faces)
+const GROUND_UNIT_VIEW: CameraView = CameraView {
+    offset: Vector3::new(0.0, 8.0, 22.0),
+    look_at: Vector3::new(0.0, 2.0, 0.0),
+    fov: 60.0,
+};
 use crate::prefabs::aircraft::damage::Fate;
 use crate::prefabs::world::atmosphere::Atmosphere;
 use crate::prefabs::camera_old::FreeFly;
@@ -253,14 +261,19 @@ impl Camera {
             .with_property(CameraLens::new(fov))
     }
 
-    fn view<'a>(&self, target: &'a Node) -> Option<(&'a Transform3D, &'a CameraView)> {
+    fn view<'a>(&self, target: &'a Node) -> Option<(&'a Transform3D, CameraView)> {
         let transform = target.get_property::<Transform3D>()?;
+        // A ground unit: only the view from outside, round it
+        if target.get_behavior::<GroundUnit>().is_some() {
+            return (self.kind == CameraKind::ThirdPerson).then_some((transform, GROUND_UNIT_VIEW));
+        }
         let views = target.get_behavior::<Aircraft>()?.cameras.of(self.kind);
-        Some((transform, views.get(self.index).or(views.first())?))
+        Some((transform, *views.get(self.index).or(views.first())?))
     }
 
     fn pose(&self, target: &Node) -> Option<(Transform3D, f32)> {
         let (transform, view) = self.view(target)?;
+        let view = &view;
         let look_at = transform.position + transform.rotation * view.look_at;
 
         if let Some(crash) = self.crash.as_ref().filter(|crash| crash.outside()) {
@@ -408,8 +421,9 @@ impl Behavior for Camera {
         // frames are only taken in here, so without this the cockpit would sit on whatever pose was last read
         head_tracking::poll(app);
 
-        // The pause menu has the cursor (and Escape): the view stays where it was
-        if app.time.is_paused() {
+        // The pause menu has the cursor (and Escape): the view stays where it was. A frozen simulation (F11)
+        // doesn't hold the camera - it flies on in real time
+        if crate::scenes::play::pause_menu::is_open(app) {
             return;
         }
 
@@ -449,7 +463,7 @@ impl Behavior for Camera {
         // The free camera: flown, and nothing else - the jet's views wait where they were
         if let Some(free) = self.free.as_mut() {
             if app.window.is_cursor_locked() {
-                free.steer(&app.input, app.time.delta_time);
+                free.steer(&app.input, app.time.unscaled_delta_time);
             } else {
                 free.rest();
             }
@@ -504,6 +518,10 @@ impl Behavior for Camera {
         let Some(target) = self.node_to_follow.as_deref().and_then(|id| scene.get_node(id)) else {
             return;
         };
+        // A ground unit has no seat or cinematic views: always the one from outside (F2's)
+        if target.get_behavior::<GroundUnit>().is_some() && self.kind != CameraKind::ThirdPerson {
+            self.show(CameraKind::ThirdPerson, 0);
+        }
 
         let count = target
             .get_behavior::<Aircraft>()

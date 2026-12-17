@@ -201,6 +201,45 @@ impl MissileFlight {
         self.target = Some(track);
     }
 
+    /// An IR seeker with nothing to track: the brightest source in its field of view round its nose, out to
+    /// `lock_range` - an aircraft (not the one that fired it), a flare (one roll against `flare_resistance`, as
+    /// in `look_for_brighter`) or the sun. Nothing there: it keeps looking.
+    fn acquire(&mut self, surroundings: &Surroundings, lock_range: f32, flare_resistance: f32) {
+        let nose = self.heading();
+        let in_view = |direction: &Vector3<f32>| nose.angle(direction).to_degrees() <= heat::SEEKER_FIELD_DEG;
+        // (what, how bright, a flare)
+        let mut brightest: Option<(Track, f32, bool)> = None;
+        for track in surroundings.aircraft {
+            let line_of_sight = track.position - self.position;
+            let distance = line_of_sight.magnitude();
+            if track.name == surroundings.shooter
+                || self.ignored.contains(&track.name)
+                || distance < SEEKER_MIN_RANGE
+                || distance > lock_range
+                || !in_view(&line_of_sight)
+            {
+                continue;
+            }
+            let brightness = heat::apparent(track.heat, distance);
+            if brightest.as_ref().is_none_or(|(_, best, _)| brightness > *best) {
+                brightest = Some((Track::Aircraft(track.name.clone()), brightness, track.decoy));
+            }
+        }
+        if surroundings.sun.is_some_and(|sun| in_view(&sun))
+            && brightest.as_ref().is_none_or(|(_, best, _)| heat::SUN_APPARENT > *best)
+        {
+            brightest = Some((Track::Sun, heat::SUN_APPARENT, false));
+        }
+        let Some((track, _, decoy)) = brightest else { return };
+        if decoy && rand::random::<f32>() < flare_resistance {
+            if let Track::Aircraft(name) = track {
+                self.ignored.insert(name);
+            }
+            return;
+        }
+        self.target = Some(track);
+    }
+
     /// Where its nose points.
     pub fn heading(&self) -> Vector3<f32> {
         self.attitude * Vector3::z()
@@ -224,8 +263,12 @@ impl MissileFlight {
         if !there {
             self.target = None;
         }
-        // Heat: something brighter in view takes an IR seeker over.
+        // Heat: an IR seeker with nothing (fired unlocked, or it lost what it was on) keeps looking along its
+        // nose and takes what's there; with something, a brighter source in view takes it over.
         if spec.guidance.seeker == Seeker::InfraRed {
+            if self.target.is_none() {
+                self.acquire(surroundings, spec.guidance.lock_range, spec.guidance.flare_resistance);
+            }
             self.look_for_brighter(surroundings, spec.guidance.flare_resistance);
         }
         let target = self.target_aircraft().and_then(|name| surroundings.aircraft.iter().find(|track| track.name == name));
@@ -409,6 +452,21 @@ mod tests {
             }
         }
         (Outcome::Flying, time)
+    }
+
+    #[test]
+    fn launched_from_rest_it_climbs_away_instead_of_dropping() {
+        // A ground launcher: no speed of its own, pointing level at a target 5 km out
+        let spec = aim9();
+        let start = Vector3::new(0.0, 10.0, 0.0);
+        let mut missile = MissileFlight::launch(start, Vector3::new(0.866, 0.5, 0.0) * 40.0, facing(Vector3::new(0.866, 0.5, 0.0)), Some("bandit".into()));
+        let target = Vector3::new(5000.0, 10.0, 0.0);
+        let track = fuselage("bandit", target, Vector3::zeros());
+        for _ in 0..180 {
+            missile.step(&spec, 1.0 / 60.0, &Surroundings::open(std::slice::from_ref(&track), -1000.0));
+        }
+        println!("after 3 s: {:?} speed {:.0}", missile.position, missile.velocity.magnitude());
+        assert!(missile.position.y > 0.0 && missile.position.x > 200.0, "{:?}", missile.position);
     }
 
     #[test]
@@ -618,6 +676,21 @@ mod tests {
         // drag the two would be the same (a pull square to its path doesn't
         // slow it).
         assert!(turning < straight - 10.0, "turning {turning:.0} m/s, straight {straight:.0} m/s");
+    }
+
+    #[test]
+    fn fired_unlocked_it_takes_what_comes_into_its_nose() {
+        let spec = aim9();
+        let mut missile = MissileFlight::launch(Vector3::new(0.0, 3000.0, 0.0), Vector3::new(0.0, 0.0, 600.0), UnitQuaternion::identity(), None);
+        // Nothing ahead: still nothing. The shooter right ahead doesn't count.
+        let shooter = [jet("me", Vector3::new(0.0, 3000.0, 500.0), heat::MILITARY_HEAT)];
+        let surroundings = Surroundings { shooter: "me", ..Surroundings::open(&shooter, -1000.0) };
+        missile.step(&spec, 1.0 / 60.0, &surroundings);
+        assert_eq!(missile.target, None);
+        // A jet comes into its nose: it's on it.
+        let ahead = [jet("bandit", missile.position + Vector3::new(0.0, 0.0, 2000.0), heat::MILITARY_HEAT)];
+        missile.step(&spec, 1.0 / 60.0, &Surroundings::open(&ahead, -1000.0));
+        assert_eq!(missile.target, Some(Track::Aircraft("bandit".into())));
     }
 
     #[test]

@@ -48,7 +48,7 @@
         // Close in: boxed readings, no ladder or heading, the horizon an arc
         (name: "dogfight", master: AA, select: Some(Dogfight),
           show: [Plain("g"), Plain("label_dgft"), Plain("status"), Plain("rounds"),
-                 Plain("boresight"), Plain("arc"), Plain("seeker"), Plain("range"), Plain("funnel")],
+                 Plain("boresight"), Plain("arc"), Plain("seeker"), Plain("zone"), Plain("funnel")],
           change: {"airspeed": {"scales": Bool(false)}, "altitude": {"scales": Bool(false)}}),
         // Its page hasn't the gun cross or the funnel: the pipper, with the rounds' fall line from the marker
         (name: "ccip", master: AG,

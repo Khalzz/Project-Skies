@@ -14,7 +14,11 @@ use crate::prefabs::camera::camera_view::CameraKind;
 use crate::prefabs::decoys::Decoy;
 use crate::prefabs::ground_unit::{
     self,
-    air_defense::{radar::Radar, sam::Sam, AirDefenseType},
+    air_defense::{
+        radar::{Radar, RADAR_GIZMOS},
+        sam::{clear_links, Sam, LINK_GIZMOS, LINK_LINES},
+        AirDefenseType,
+    },
     UnitType,
 };
 use crate::prefabs::loadout::{Loadout, LoadoutSetup};
@@ -27,6 +31,7 @@ use crate::prefabs::world::aerial_perspective;
 use crate::prefabs::world::atmosphere::Atmosphere;
 use crate::prefabs::world::splashes::Splashes;
 use crate::scenes::play::battleground::battleground::{BattleUnit, Coalition};
+use crate::prefabs::ground_unit::GroundUnit;
 use crate::scenes::play_old::flight_manager::flight_manager as FlightManager;
 use crate::scenes::play_old::map::Difficulty;
 
@@ -40,10 +45,37 @@ use super::multitool::MultiTool;
 use super::pause_menu;
 use super::ui;
 
+/// F5 steps through these, one a press: what the level's debug gizmos show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DebugView {
+    Off,
+    /// Forces, aero, gear, hardpoints, the wind.
+    Physics,
+    /// The bots' routes.
+    Paths,
+    /// Radar beams, contacts, and the radar-SAM links and aiming.
+    Radars,
+}
+
+impl DebugView {
+    fn next(self) -> Self {
+        match self {
+            Self::Off => Self::Physics,
+            Self::Physics => Self::Paths,
+            Self::Paths => Self::Radars,
+            Self::Radars => Self::Off,
+        }
+    }
+}
+
+const PHYSICS_GIZMOS: &[&str] = &["aircraft", "aero", "gear", "forces", "hardpoints", "wind"];
+/// The gizmo channel the bots' routes are drawn in.
+pub const PATHS_GIZMOS: &str = "paths";
+
 pub struct Play {
     ocean: Ocean,
     // F5: every unit's debug gizmos in the level (see set_level_debug)
-    forces_debug: bool,
+    debug_view: DebugView,
     // F8: what a heat-seeker sees (see heat_view)
     heat_view: bool,
     flight_manager: FlightManager,
@@ -63,6 +95,8 @@ impl Play {
         app.add_text_set(HUD_TEXT, false);
         // And the helmet display's (see avionics/hmd.rs): unmasked, fixed to the head
         app.add_line_set(HMD_LINES, false);
+        // The radar-SAM links, as wide as the world they're in (see sam::LINK_LINES)
+        app.add_line_set(LINK_LINES, false);
         app.add_text_set(HMD_TEXT, false);
         // F8's heat view, in screen pixels over the graded picture
         heat_view::register(app);
@@ -166,30 +200,6 @@ impl Play {
             )
             .unwrap();
 
-        scene
-            .spawn_node(
-                app,
-                ground_unit::ground_unit(
-                    "ground_unit",
-                    // Beside the runway, dropped onto the ground from a little above it
-                    on_runway(300.0, 120.0, 5.0),
-                    UnitType::AirDefense(AirDefenseType::Sam(Sam::new(true, 10_000.0))),
-                ),
-            )
-            .unwrap();
-
-        // An MPQ-64 style search radar next to it - see air_defense/radar.rs.
-        scene
-            .spawn_node(
-                app,
-                ground_unit::ground_unit(
-                    "radar",
-                    on_runway(330.0, 120.0, 5.0),
-                    UnitType::AirDefense(AirDefenseType::Radar(Radar::new(40_000.0, false))),
-                ),
-            )
-            .unwrap();
-
         // What the missiles fly through - the aircraft and the sun, put up every frame (see publish_airspace)
         Airspace::spawn(scene, app, Default::default());
         // Top right: who downed or damaged whom (see prefabs::kill_feed)
@@ -205,6 +215,42 @@ impl Play {
         let f16_loadout = f16_loadout();
 
         let mut battleground = Battleground::new();
+
+        /*
+            A red air defense network on the far side of the island, away from the runway so the takeoff isn't
+            under fire: two search radars and a ring of SAMs round them, another further out - every SAM is
+            linked to every radar (see Sam::links). Each unit is put on the ground below its spot (a ray down
+            from above), or dropped from a little above the site's height if the ground isn't there to hit yet.
+        */
+        const NETWORK_CENTER: (f32, f32) = (8443.0, -2188.0);
+        const NETWORK_HEIGHT: f32 = 731.0;
+        let mut put = |dx: f32, dz: f32, unit: AirDefenseType| {
+            let (x, z) = (NETWORK_CENTER.0 + dx, NETWORK_CENTER.1 + dz);
+            // Facing outward from the network's center (the model's front is its -z) (the ground unit keeps this heading when it settles)
+            let rotation = Vector3::new(dx, 0.0, dz)
+                .try_normalize(1e-3)
+                .map_or_else(UnitQuaternion::identity, |out| UnitQuaternion::face_towards(&-out, &Vector3::y()));
+            let hit = app.physics.cast_ray(Vector3::new(x, NETWORK_HEIGHT + 1500.0, z), -Vector3::y(), 3000.0, None);
+            let y = hit.map_or(NETWORK_HEIGHT + 20.0, |hit| hit.point.y + 5.0);
+            battleground
+                .spawn(
+                    scene,
+                    app,
+                    BattleUnit::Ground { unit: GroundUnit::new(UnitType::AirDefense(unit)) },
+                    Transform3D { position: Vector3::new(x, y, z), rotation, ..Default::default() },
+                    Coalition::Red,
+                )
+                .unwrap();
+        };
+        put(0.0, 0.0, AirDefenseType::Radar(Radar::new(40_000.0, false)));
+        put(600.0, 350.0, AirDefenseType::Radar(Radar::new(40_000.0, false)));
+        // The inner ring of SAMs, then the outer
+        for (radius, count) in [(250.0_f32, 4), (700.0, 3)] {
+            for n in 0..count {
+                let angle = std::f32::consts::TAU * n as f32 / count as f32 + radius;
+                put(radius * angle.cos(), radius * angle.sin(), AirDefenseType::Sam(Sam::new(true, 10_000.0)));
+            }
+        }
 
         battleground
             .spawn(
@@ -350,7 +396,7 @@ impl Play {
 
         Self {
             ocean: Ocean::default(),
-            forces_debug: false,
+            debug_view: DebugView::Off,
             heat_view: false,
             battleground,
             flight_manager,
@@ -439,6 +485,8 @@ fn parked((along, surface): (f32, f32)) -> Transform3D {
 impl SceneBehaviour for Play {
     fn update(&mut self, scene: &mut Scene, app: &mut App, _ctx: &mut FrameContext) {
         let _timed = pankarta_software::core::tooling::profile::scope("play update");
+        // The air defense's debug lines: its units put this frame's after this, in their own updates
+        clear_links(app);
         // Escape: the pause menu. While it's up the game stands still, and none of the keys below do anything
         pause_menu::update(scene, app);
         self.multitool.update(scene, app, &mut self.battleground);
@@ -447,16 +495,25 @@ impl SceneBehaviour for Play {
             return;
         }
 
+        // F11: the simulation stops - planes, missiles, radars and SAMs stand still (the clock is at 0) - and
+        // starts again. The camera, the tools and the debug views go on working meanwhile
+        if app.input.is_action_just_pressed("toggle_sim_freeze") {
+            pause_menu::set_frozen(app, !pause_menu::frozen());
+            println!("Simulation {}", if pause_menu::frozen() { "frozen" } else { "running" });
+        }
+
         // Where every aircraft is, for the missiles in flight - before they fly themselves this frame
         publish_airspace(scene, app);
+        // The squads' wingmen onto their slots round their leaders
+        self.battleground.update(scene, app);
 
         // Its data.ron's edits, live
         self.flight_manager.update(scene, app.time.delta_time);
 
         // F5: every unit's debug gizmos in the level
         if app.input.is_action_just_pressed("toggle_forces_debug") {
-            self.forces_debug = !self.forces_debug;
-            set_level_debug(scene, self.forces_debug);
+            self.debug_view = self.debug_view.next();
+            set_level_debug(scene, app, self.debug_view);
         }
         // F8: the heat view
         if app.input.is_action_just_pressed("toggle_heat_view") {
@@ -561,7 +618,18 @@ impl SceneBehaviour for Play {
 
 // Every unit in the level draws its debug gizmos, or none does: aircraft (forces, aero), ground units, radars
 // (beam, contacts), the windsock (the wind)
-fn set_level_debug(scene: &mut Scene, debug: bool) {
+fn set_level_debug(scene: &mut Scene, app: &mut App, view: DebugView) {
+    let debug = view != DebugView::Off;
+    // Each view shows its own gizmo channels, nobody else's
+    for (channels, shown) in [
+        (PHYSICS_GIZMOS, DebugView::Physics),
+        ([PATHS_GIZMOS].as_slice(), DebugView::Paths),
+        ([RADAR_GIZMOS, LINK_GIZMOS].as_slice(), DebugView::Radars),
+    ] {
+        for channel in channels {
+            app.gizmos.set_enabled(channel, view == shown);
+        }
+    }
     for node in scene.content.nodes.iter_mut() {
         if let Some(aircraft) = node.get_behavior_mut::<Aircraft>() {
             aircraft.debug = debug;
@@ -571,6 +639,9 @@ fn set_level_debug(scene: &mut Scene, debug: bool) {
         }
         if let Some(radar) = node.get_behavior_mut::<Radar>() {
             radar.debug = debug;
+        }
+        if let Some(sam) = node.get_behavior_mut::<ground_unit::air_defense::sam::Sam>() {
+            sam.debug = debug;
         }
         if let Some(windsock) = node.get_behavior_mut::<windsock::Windsock>() {
             windsock.debug = debug;

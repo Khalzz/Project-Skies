@@ -504,6 +504,7 @@ impl Aircraft {
             water: Default::default(),
             debug: false,
             chocks_placed: false,
+            defense: crate::prefabs::plane::ai::defense::AiDefense::default(),
             model: "planes/f16/model/f16.glb",
             model_scale: 14.0,
             handling: Handling::FIGHTER,

@@ -11,6 +11,8 @@ use crate::prefabs::aircraft::powerplant::powerplant::Powerplant;
 use crate::prefabs::aircraft::powerplant::EngineRole;
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
 use crate::prefabs::aircraft::armament::{Armament, Countermeasure};
+use crate::prefabs::aircraft::armament::countermeasures::Release;
+use crate::scenes::play_old::map::Difficulty;
 use crate::prefabs::decoys;
 use crate::prefabs::aircraft::damage::{self, effects as damage_effects, Damage, Event, Fate};
 use crate::prefabs::bombs;
@@ -79,6 +81,7 @@ pub struct Aircraft {
     pub(crate) start_speed: Option<f32>,        // spawned already flying, this fast (see airborne)
     pub debug: bool, // draws its forces and aero gizmos (F5 in the sandbox)
     pub(crate) chocks_placed: bool, // the chocks' model is on the ground at its wheels
+    pub(crate) defense: crate::prefabs::plane::ai::defense::AiDefense, // a bot's answer to heat seekers: flares
     pub(crate) debris_spawned: u32,
 }
 
@@ -488,6 +491,7 @@ impl Aircraft {
             air_to_ground: app.input.is_action_just_pressed("master_mode_ag"),
             next_weapon: app.input.is_action_just_pressed("next_weapon"),
             lock_held: app.input.is_action_pressed("toggle_lock"),
+            unlock: app.input.is_action_just_pressed("lock_release"),
             fire_held: app.input.is_action_pressed("fire_weapon") && airborne,
             bvr: app.input.is_action_just_pressed("aa_bvr"),
             dogfight: app.input.is_action_just_pressed("aa_dogfight"),
@@ -506,32 +510,13 @@ impl Aircraft {
         }
         // Flares and chaff: what a press lets go (any time), and letting them go (in the air only - on the ground
         // the dispensers are safed)
-        let countermeasures = &mut self.armament.countermeasures;
         if app.input.is_action_just_pressed("countermeasure_mode") {
+            let countermeasures = &mut self.armament.countermeasures;
             countermeasures.release = countermeasures.release.next();
         }
-        let mut thrown = Vec::new();
-        if airborne {
-            if app.input.is_action_just_pressed("countermeasure_single") {
-                thrown.extend(countermeasures.release_one());
-            }
-            if app.input.is_action_just_pressed("countermeasure_program") {
-                thrown.extend(countermeasures.start_program());
-            }
-            thrown.extend(countermeasures.update(app.time.delta_time));
-        } else {
-            countermeasures.stop();
-        }
-        for (kind, dispenser) in thrown {
-            let at = transform.position + transform.rotation * dispenser.position;
-            let throw = transform.rotation * dispenser.direction.into_inner() * dispenser.speed;
-            let name = match kind {
-                Countermeasure::Flare => "flare",
-                Countermeasure::Chaff => "chaff",
-            };
-            let id = self.effect_id(&node.id, name);
-            scene.spawn(decoys::decoy(&id, kind, at, velocity + throw));
-        }
+        let single = app.input.is_action_just_pressed("countermeasure_single");
+        let program = app.input.is_action_just_pressed("countermeasure_program");
+        self.dispense(node, scene, &transform, velocity, airborne, single, program, app.time.delta_time);
 
         // What only falls needs the belly down: let go otherwise, it would come back into the jet
         let belly_down = (transform.rotation * Vector3::y()).y >= DROP_MAX_TILT_DEG.to_radians().cos();
@@ -601,6 +586,69 @@ impl Aircraft {
                 }
             }
         }
+    }
+
+    /*
+        Flares and chaff: `single` lets one of each selected go, `program` starts a burst, and a burst under way
+        goes on - in the air only (on the ground the dispensers are safed). Each one let go flies on its own.
+    */
+    #[allow(clippy::too_many_arguments)]
+    fn dispense(
+        &mut self,
+        node: &Node,
+        scene: &mut SceneAccess,
+        transform: &Transform3D,
+        velocity: Vector3<f32>,
+        airborne: bool,
+        single: bool,
+        program: bool,
+        dt: f32,
+    ) {
+        let countermeasures = &mut self.armament.countermeasures;
+        let mut thrown = Vec::new();
+        if airborne {
+            if single {
+                thrown.extend(countermeasures.release_one());
+            }
+            if program {
+                thrown.extend(countermeasures.start_program());
+            }
+            thrown.extend(countermeasures.update(dt));
+        } else {
+            countermeasures.stop();
+        }
+        for (kind, dispenser) in thrown {
+            let at = transform.position + transform.rotation * dispenser.position;
+            let throw = transform.rotation * dispenser.direction.into_inner() * dispenser.speed;
+            let name = match kind {
+                Countermeasure::Flare => "flare",
+                Countermeasure::Chaff => "chaff",
+            };
+            let id = self.effect_id(&node.id, name);
+            scene.spawn(decoys::decoy(&id, kind, at, velocity + throw));
+        }
+    }
+
+    /*
+        A bot's defense: the heat seekers homing on it, noticed after its pilot's reaction time, answered with a
+        flare burst (see plane::ai::defense) - flares only, whatever the dispensers were set to.
+    */
+    fn defend(&mut self, node: &Node, scene: &mut SceneAccess, app: &App) {
+        let Some(transform) = node.get_property::<Transform3D>().copied() else { return };
+        let velocity = app.physics.body(&node.id).map_or(Vector3::zeros(), |body| *body.linvel());
+        let incoming: Vec<String> = scene
+            .nodes()
+            .filter_map(|other| {
+                let missile = other.get_behavior::<missile::Missile>()?;
+                (missile.heat_seeker_target() == Some(node.id.as_str())).then(|| other.id.clone())
+            })
+            .collect();
+        let skill = self.autopilot.as_ref().map_or(Difficulty::Medium, Autopilot::skill);
+        let dt = app.time.delta_time;
+        let burst = self.defense.update(&node.id, skill, &incoming, dt);
+        self.armament.countermeasures.release = Release::Flares;
+        let airborne = !self.sensors.weight_on_wheels;
+        self.dispense(node, scene, &transform, velocity, airborne, false, burst, dt);
     }
 
     /*
@@ -724,9 +772,15 @@ impl Behavior for Aircraft {
                 self.avionics.hmd.enabled = !self.avionics.hmd.enabled;
             }
             self.fight(node, scene, app);
-        } else if let Some(gun) = self.armament.gun.as_mut() {
+        } else {
             // Not flown by the player (or paused, or wrecked): the trigger's let go
-            gun.trigger(false, 0.0);
+            if let Some(gun) = self.armament.gun.as_mut() {
+                gun.trigger(false, 0.0);
+            }
+            // A bot, flying: it answers what's coming at it
+            if node.get_property::<Player>().is_none() && flown {
+                self.defend(node, scene, app);
+            }
         }
         self.light_gun(node);
         Aircraft::hide_plumes(node, scene);
@@ -761,7 +815,7 @@ impl Behavior for Aircraft {
         self.airframe.debug(app, transform.into());
         if let Some(autopilot) = &self.autopilot {
             let (route, looped) = autopilot.route();
-            app.gizmos.channel("aircraft", |g| {
+            app.gizmos.channel(crate::scenes::play::scene::PATHS_GIZMOS, |g| {
                 for (index, pair) in route.windows(2).enumerate() {
                     g.line(pair[0], pair[1]);
                     g.icon(pair[0], Icon::Mass).label(format!("{}", index + 1));

@@ -48,6 +48,7 @@ pub fn sandbox() -> FramePlan {
         // F8's heat view sits on the graded picture, so the grey doesn't take its colors
         .lines(crate::scenes::play::heat_view::HEAT_LINES)
         .text(crate::scenes::play::heat_view::HEAT_TEXT)
+        .lines(crate::prefabs::ground_unit::air_defense::sam::LINK_LINES)
         .nodes_3d()
         .nodes_2d()
         .ui(UiPass::All)

@@ -15,9 +15,9 @@
     - The gun selected, the lock keys work the same with the radar's air combat modes instead of a seeker
       (`gun_radar`): a tap locks what's on the nose (boresight), held it's the vertical scan. With a lock the HUD
       marks in the funnel where to put it (see gunsight).
-    - toggle_lock: a tap locks the seeker on what's where it rests (the nose) - again lets it go. Held past
+    - toggle_lock (TMS up): a tap locks the seeker on what's where it rests (the nose). Held past
       VERTICAL_SCAN_HOLD it's the vertical lock while it stays held: the first aircraft through the strip over
-      the nose is locked.
+      the nose is locked, by itself. `unlock` (TMS down) is the only way to let a lock go.
     - fire_weapon: held for the weapon's `hold_to_launch`, the next one goes - from the other side than the
       last, outboard first - at whatever the seeker's locked on (or what's in the diamond, or nothing).
 
@@ -70,6 +70,7 @@ pub struct WeaponInput {
     pub air_to_ground: bool,
     pub next_weapon: bool,
     pub lock_held: bool,
+    pub unlock: bool,   // TMS down: lets the lock go
     pub fire_held: bool,
     pub bvr: bool,      // in A-A: the radar page
     pub dogfight: bool, // in A-A: the dogfight page
@@ -188,14 +189,17 @@ impl Weapons {
 
         // The master mode: the same key again is back to NAV. The mode left keeps its weapon, the one entered
         // gets its own back; the lock goes
-        if alive && (input.air_to_air || input.air_to_ground) {
-            let wanted = if input.air_to_air { MasterMode::AirToAir } else { MasterMode::AirToGround };
+        // Picking an A-A page (BVR, dogfight) from any mode goes to A-A on it at once
+        let page_key = input.bvr || input.dogfight;
+        let enter_aa = page_key && self.mode != MasterMode::AirToAir;
+        if alive && (input.air_to_air || input.air_to_ground || enter_aa) {
+            let wanted = if input.air_to_air || enter_aa { MasterMode::AirToAir } else { MasterMode::AirToGround };
             match self.mode {
                 MasterMode::AirToAir => self.last_aa = self.selected.take(),
                 MasterMode::AirToGround => self.last_ag = self.selected.take(),
                 MasterMode::Nav => {}
             }
-            self.mode = if self.mode == wanted { MasterMode::Nav } else { wanted };
+            self.mode = if self.mode == wanted && !enter_aa { MasterMode::Nav } else { wanted };
             self.selected = match self.mode {
                 MasterMode::AirToAir => self.last_aa.clone(),
                 MasterMode::AirToGround => self.last_ag.clone(),
@@ -268,6 +272,10 @@ impl Weapons {
         self.seeker = missile_seeker.clone();
         let seeker = if gun_only { Some(gun_radar()) } else { missile_seeker };
 
+        if input.unlock {
+            self.fire_control.drop_locks();
+            self.vertical_scan = false;
+        }
         // The lock key: a tap acts when it's let go, a hold is the vertical lock
         if input.lock_held {
             self.lock_held += dt;
@@ -277,10 +285,9 @@ impl Weapons {
                 self.vertical_scan = true;
             }
         } else {
-            if self.lock_held > 0.0 && !self.lock_hold_used {
-                if self.fire_control.seeker_target.is_some() {
-                    self.fire_control.drop_locks();
-                } else if let Some(seeker) = &seeker {
+            // A tap locks (a lock already held stays); only `unlock` lets it go
+            if self.lock_held > 0.0 && !self.lock_hold_used && self.fire_control.seeker_target.is_none() {
+                if let Some(seeker) = &seeker {
                     self.fire_control.lock(own, contacts, seeker);
                 }
             }

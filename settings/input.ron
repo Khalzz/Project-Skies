@@ -68,10 +68,12 @@
         (action: "fire_weapon", bindings: [Key("Return"), ControllerButton("A")]),
         // The gun's trigger: it fires while held, in any master mode.
         (action: "fire_gun", bindings: [MouseButton("left"), Key("Right Ctrl")]),
-        // Locks the seeker on what's in the diamond - again lets it go. Held
-        // past half a second: the vertical lock, while it's held (locks the
-        // first enemy through the line over the nose).
+        // TMS up: a tap locks the seeker on what's in the diamond. Held past
+        // half a second: the vertical lock, which locks the first enemy
+        // through the line over the nose by itself.
         (action: "toggle_lock", bindings: [Key("r"), ControllerButton("X")]),
+        // TMS down: lets the lock go.
+        (action: "lock_release", bindings: [Key("Backspace")]),
         // Lets go of every fuel tank hung on the jet (jettison).
         (action: "jettison_tanks", bindings: [Key("x")]),
         // Countermeasures: one release, a quick burst, and what they release
@@ -107,7 +109,9 @@
         (action: "toggle_heat_view", bindings: [Key("F8")]),
         // F6: the center HUD drawn far ahead of the jet, only through its glass.
         (action: "toggle_collimated_hud", bindings: [Key("F6")]),
-        // F11: live size and center of the cockpit HUD.
+        // F11: stops the simulation - nothing moves, the camera and tools keep working - and starts it again.
+        (action: "toggle_sim_freeze", bindings: [Key("F11")]),
+        // The old scene's: live size and center of the cockpit HUD (also F11).
         (action: "toggle_hud_layout", bindings: [Key("F11")]),
         // F10: the editor - the world seen through a free editor camera, the
         // hierarchy, properties and timeline around it.

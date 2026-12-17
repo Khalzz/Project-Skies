@@ -33,6 +33,9 @@ pub struct GameSettings {
     /// Video: each flying aircraft's team and distance shown over it - see
     /// `prefabs::unit_indicator`.
     pub show_unit_indicator: bool,
+    /// Video: the info card top left - fps, the camera's position and the followed aircraft's flight data (see
+    /// `scenes::play::ui`). Off by default.
+    pub show_info_card: bool,
     /// Video: the cockpit HUD is a plate fixed on the jet. Rolling the camera
     /// or sliding it in x, y, or z leaves the plate where it is.
     pub hud_stays_with_jet: bool,
@@ -291,6 +294,7 @@ pub static GAME_SETTINGS: Mutex<GameSettings> = Mutex::new(GameSettings {
     buffet_shake: 1.0,
     cockpit_view_pitch_deg: -6.0,
     show_unit_indicator: true,
+    show_info_card: false,
     hud_stays_with_jet: true,
     // Off while measuring performance (the engine's own default is on)
     vsync: false,

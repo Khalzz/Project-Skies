@@ -8,11 +8,11 @@ line closed=false round=true weight=1.00 -0.051,-0.095 -0.050,-0.097 -0.048,-0.0
 line closed=false round=false weight=1.00 -0.051,-0.095 -0.059,-0.101
 line closed=false round=false weight=1.00 0.062,-0.056 0.072,-0.055
 line closed=true round=false weight=2.20 0.515,-0.054 0.520,-0.059 0.515,-0.064 0.510,-0.059
-line closed=false round=false weight=1.00 0.091,-0.103 0.091,-0.016
-line closed=false round=false weight=1.00 0.091,-0.099 0.097,-0.099
-line closed=false round=false weight=1.00 0.091,-0.042 0.097,-0.042
-line closed=false round=false weight=1.00 0.100,-0.073 0.093,-0.077 0.100,-0.081
-line closed=false round=false weight=1.00 0.100,-0.073 0.100,-0.081
+line closed=false round=false weight=1.00 0.067,-0.016 0.073,-0.016
+line closed=false round=false weight=1.00 0.073,-0.042 0.067,-0.042 0.067,-0.099 0.073,-0.099
+line closed=true round=false weight=1.00 0.067,-0.099 0.071,-0.099 0.071,-0.081 0.067,-0.081
+line closed=false round=false weight=1.00 0.059,-0.073 0.066,-0.077 0.059,-0.081
+line closed=false round=false weight=1.00 0.059,-0.073 0.059,-0.081
 line closed=false round=false weight=1.00 -0.033,-0.010 -0.017,-0.020 -0.011,-0.030 -0.008,-0.040 -0.007,-0.050 -0.006,-0.060 -0.005,-0.070 -0.004,-0.080
 line closed=false round=false weight=1.00 0.033,-0.010 0.017,-0.020 0.011,-0.030 0.008,-0.040 0.007,-0.050 0.006,-0.060 0.005,-0.070 0.004,-0.080
 text -0.113,-0.059 size=0.600 center tilt=0.000 "245"
@@ -22,3 +22,5 @@ text -0.101,0.027 size=0.600 left tilt=0.000 "1.4"
 text -0.096,-0.129 size=0.600 left tilt=0.000 "DGFT"
 text -0.096,-0.141 size=0.600 left tilt=0.000 "AIM-9X"
 text -0.096,-0.153 size=0.600 left tilt=0.000 "GUN 480"
+text 0.070,-0.008 size=0.600 center tilt=0.000 "11"
+text 0.056,-0.077 size=0.600 right tilt=0.000 "233"

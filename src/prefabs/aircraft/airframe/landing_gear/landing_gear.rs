@@ -31,7 +31,7 @@ const RELAXATION_LENGTH: f32 = 1.0; // how far it rolls to straighten out, meter
     differential braking. Off the ground it's centered, to fit in its well.
 */
 const NWS_AUTHORITY: f32 = 32.0; // degrees
-const NWS_RATE: f32 = 30.0; // degrees per second the actuator turns it (estimate)
+const NWS_RATE: f32 = 100.0; // degrees per second the actuator turns it (estimate)
 const CASTER_RATE: f32 = 360.0; // degrees per second a free wheel swings round
 const CASTER_LIMIT: f32 = 90.0; // degrees it swivels either way
 const CASTER_SPEED: f32 = 0.3; // m/s: slower than this a free wheel stays where it points

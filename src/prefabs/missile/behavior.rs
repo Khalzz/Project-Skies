@@ -179,6 +179,11 @@ impl Missile {
 
     /// The aircraft it's homing on, by name, if it's a heat seeker - for
     /// the bots to react to.
+    /// The node that fired it.
+    pub fn shooter(&self) -> &str {
+        &self.shooter
+    }
+
     pub fn heat_seeker_target(&self) -> Option<&str> {
         (self.spec.guidance.seeker == Seeker::InfraRed)
             .then(|| self.flight.target_aircraft())

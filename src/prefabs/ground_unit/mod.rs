@@ -10,7 +10,7 @@
     Structure: Stationary targets like buildings, bunkers and other ground structures
 */
 
-use nalgebra::Vector3;
+use nalgebra::{UnitQuaternion, Vector3};
 use pankarta_software::prelude::*;
 
 use crate::ext::emitters::{Emitter, ParticleEmitters};
@@ -29,6 +29,9 @@ fn char_model(model: &mut Model) {
         model.set_part_material(&part, charred.clone());
     }
 }
+
+/// How far above where it was spawned (m) the search for the ground under a unit starts.
+const SEARCH_FROM: f32 = 1500.0;
 
 /// What a ground unit is - set once, when it's placed (see `ground_unit`).
 #[derive(Clone, Debug)]
@@ -59,6 +62,8 @@ pub struct GroundUnit {
     unit_type: UnitType,
     health: f32,
     wrecked: bool, // destroyed, and already shown as it
+    anchored: bool, // put on the ground and held there: it doesn't roll or slide any more
+    held: bool, // held in the air (kinematic) while it waits to be put on the ground
     hurt: Vec<(String, String, f32)>, // (by, weapon, hit points) since the last update, for the kill feed
 }
 
@@ -76,6 +81,8 @@ impl GroundUnit {
             },
             unit_type,
             wrecked: false,
+            anchored: false,
+            held: false,
             hurt: Vec::new(),
         }
     }
@@ -89,6 +96,52 @@ impl GroundUnit {
         self.hurt.push((by.to_owned(), weapon.to_owned(), amount));
     }
 
+    /*
+        Placed on the ground under where it was spawned, whatever height that was given: it's held in the air (a
+        kinematic body, so it doesn't fall) until a ray down from well above it meets the ground - the ground's
+        queries only know the level a step after it's up, so that can take a frame or two - and then it's put
+        on that spot, stood on the slope (its up along the ground's normal, its heading kept) and held there,
+        so it doesn't roll or slide off a hill.
+    */
+    fn settle(&mut self, node: &Node, app: &mut App) {
+        let Some(transform) = node.get_property::<Transform3D>().copied() else { return };
+        if !self.held {
+            app.physics.set_kinematic(&node.id, true);
+            self.held = true;
+        }
+        let up = Vector3::y();
+        let hit = app
+            .physics
+            .cast_ray(transform.position + up * SEARCH_FROM, -up, 2.0 * SEARCH_FROM, Some(&node.id))
+            .filter(|hit| hit.node.as_deref().and_then(|id| app.physics.body(id)).is_none_or(|body| body.is_fixed()));
+        let Some(hit) = hit else { return };
+        // A SAM's base is leveled by its jacks, not stood on the slope: it keeps level and sits on the highest ground
+        // under its corners, its jacks reaching down to the rest
+        let level = matches!(self.unit_type, UnitType::AirDefense(AirDefenseType::Sam(_)));
+        let forward = transform.rotation * Vector3::z();
+        let yaw = UnitQuaternion::from_axis_angle(&Vector3::y_axis(), forward.x.atan2(forward.z));
+        if level {
+            let mut height = hit.point.y;
+            for (x, z) in [(1.9, 1.9), (-1.9, 1.9), (1.9, -1.9), (-1.9, -1.9)] {
+                let at = transform.position + yaw * Vector3::new(x, 0.0, z);
+                let corner = app
+                    .physics
+                    .cast_ray(at + up * SEARCH_FROM, -up, 2.0 * SEARCH_FROM, Some(&node.id))
+                    .filter(|hit| hit.node.as_deref().and_then(|id| app.physics.body(id)).is_none_or(|body| body.is_fixed()));
+                if let Some(corner) = corner {
+                    height = height.max(corner.point.y);
+                }
+            }
+            let at = Vector3::new(hit.point.x, height + 0.05, hit.point.z);
+            app.physics.teleport(&node.id, at, yaw);
+            self.anchored = true;
+            return;
+        }
+        let tilt = UnitQuaternion::rotation_between(&up, &hit.normal).unwrap_or_else(UnitQuaternion::identity);
+        app.physics.teleport(&node.id, hit.point + hit.normal * 0.05, tilt * yaw);
+        self.anchored = true;
+    }
+
     /// What it is.
     pub fn unit_type(&self) -> &UnitType {
         &self.unit_type
@@ -96,8 +149,11 @@ impl GroundUnit {
 }
 
 impl Behavior for GroundUnit {
-    fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, _app: &mut App) {
+    fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App) {
         let _timed = pankarta_software::core::tooling::profile::scope("ground unit update");
+        if !self.anchored {
+            self.settle(node, app);
+        }
         let hurt = std::mem::take(&mut self.hurt);
         if self.health > 0.0 {
             for (by, _, dealt) in hurt {
@@ -119,8 +175,10 @@ impl Behavior for GroundUnit {
         if let Some(model) = node.get_property_mut::<Model>() {
             char_model(model);
         }
-        if let Some(model) = scene.child_mut(&node.id, "antenna").and_then(|child| child.get_property_mut::<Model>()) {
-            char_model(model);
+        for part in ["antenna", "cargo"] {
+            if let Some(model) = scene.child_mut(&node.id, part).and_then(|child| child.get_property_mut::<Model>()) {
+                char_model(model);
+            }
         }
         node.set_property(
             ParticleEmitters::new()

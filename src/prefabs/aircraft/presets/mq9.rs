@@ -265,6 +265,7 @@ impl Aircraft {
             water: Default::default(),
             debug: false,
             chocks_placed: false,
+            defense: crate::prefabs::plane::ai::defense::AiDefense::default(),
             model: "planes/mq-9/model/mq-9-aircraft.glb",
             model_scale: 11.0,
             handling: Handling {

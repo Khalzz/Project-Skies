@@ -4,6 +4,8 @@
 //! Paused is time scale 0: the engine runs no physics steps (so no fixed_update) and every delta_time is 0. The
 //! behaviors that read input in `update` check `app.time.is_paused()` themselves.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use pankarta_software::prelude::*;
 use pankarta_software::ui::ui_node::UiNode;
 use pankarta_software::ui::ui_transform::{Orientation, PositionValue, SizeValue};
@@ -34,7 +36,26 @@ fn set_debug_ui_visible(ui: &mut impl GameUi, visible: bool) {
     }
 }
 
+/// Whether the menu is up - the game stands still then, but a stood-still game (`frozen`) isn't the menu.
+static MENU_OPEN: AtomicBool = AtomicBool::new(false);
+/// F11: the simulation's clock is stopped - nothing moves, but the camera, the tools and the debug views work.
+static FROZEN: AtomicBool = AtomicBool::new(false);
+
+pub fn frozen() -> bool {
+    FROZEN.load(Ordering::Relaxed)
+}
+
+/// Freezes the simulation, or lets it run again. The menu has the clock while it's up: it hands it back to this
+/// when it closes.
+pub fn set_frozen(app: &mut App, frozen: bool) {
+    FROZEN.store(frozen, Ordering::Relaxed);
+    if !is_open(app) {
+        app.time.time_scale = if frozen { 0.0 } else { 1.0 };
+    }
+}
+
 pub fn open(ui: &mut impl GameUi, app: &mut App) {
+    MENU_OPEN.store(true, Ordering::Relaxed);
     app.time.time_scale = 0.0;
     app.window.set_cursor_locked(false);
     ui.set_ui_visible(PAUSE_MENU, true);
@@ -44,7 +65,8 @@ pub fn open(ui: &mut impl GameUi, app: &mut App) {
 
 // Resume, Escape again, and Restart/Back to menu (closed first, so the next scene doesn't start with time stopped)
 pub fn close(ui: &mut impl GameUi, app: &mut App) {
-    app.time.time_scale = 1.0;
+    MENU_OPEN.store(false, Ordering::Relaxed);
+    app.time.time_scale = if frozen() { 0.0 } else { 1.0 };
     app.window.set_cursor_locked(true);
     ui.set_ui_visible(PAUSE_MENU, false);
     if let Some(settings) = ui.ui_node(SETTINGS) {
@@ -55,8 +77,8 @@ pub fn close(ui: &mut impl GameUi, app: &mut App) {
     set_debug_ui_visible(ui, true);
 }
 
-pub fn is_open(app: &App) -> bool {
-    app.time.is_paused()
+pub fn is_open(_app: &App) -> bool {
+    MENU_OPEN.load(Ordering::Relaxed)
 }
 
 /*

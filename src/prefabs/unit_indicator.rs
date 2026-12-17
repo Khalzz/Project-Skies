@@ -1,5 +1,5 @@
 /*
-    The unit indicator (the "Unit indicator" setting): over every aircraft in the air but the player's own and the one
+    The unit indicator (the "Unit indicator" setting): over every aircraft in the air and every ground unit standing, but the player's own and the one
     the camera follows: a small triangle in its team's color pointing down at it, and over that how far it is from
     the player, white on a dark box so it reads against any sky, sea or ground - no names. A node of its own, put up
     once with the scene and placed by `update` every frame, once the camera's placed.
@@ -16,6 +16,7 @@ use crate::ext::ui_layers;
 use crate::game_settings::GAME_SETTINGS;
 use crate::prefabs::aircraft::aircraft::Aircraft;
 use crate::prefabs::camera::camera::Camera;
+use crate::prefabs::ground_unit::{Destroyed, GroundUnit};
 use crate::scenes::play::battleground::battleground::Player;
 use crate::scenes::play::battleground::battleground::Coalition;
 use crate::ui::{label, HUD_FONT};
@@ -30,6 +31,7 @@ const MARKER_HEIGHT: f32 = 16.0; // px, its box
 const FONT_SIZE: f32 = 12.0; // the distance's
 const BOX_HEIGHT: f32 = 16.0;
 const BOX_PADDING: f32 = 4.0; // px either side of the distance
+const CLUSTER_PX: f32 = 40.0; // tags closer than this on screen (same team) become one
 const DISTANCE_COLOR: Color = Color::Rgb(255, 255, 255);
 
 struct Tag {
@@ -37,6 +39,8 @@ struct Tag {
     team: Color,
     at: (f32, f32), // px: the triangle's bottom middle
     range: f32,     // m
+    coalition: Option<Coalition>,
+    members: usize, // how many units it stands for
 }
 
 // The node: put it up once with the scene
@@ -114,9 +118,19 @@ fn tags(scene: &Scene, width: f32, height: f32) -> Vec<Tag> {
         .iter()
         .filter(|node| node.get_property::<Player>().is_none() && Some(node.id.as_str()) != followed)
         .filter_map(|node| {
-            let aircraft = node.get_behavior::<Aircraft>()?;
-            if aircraft.sensors.weight_on_wheels || aircraft.damage.wrecked() {
-                return None;
+            // An aircraft in the air, or a ground unit still standing
+            match node.get_behavior::<Aircraft>() {
+                Some(aircraft) => {
+                    if aircraft.sensors.weight_on_wheels || aircraft.damage.wrecked() {
+                        return None;
+                    }
+                }
+                None => {
+                    node.get_behavior::<GroundUnit>()?;
+                    if node.get_property::<Destroyed>().is_some() {
+                        return None;
+                    }
+                }
             }
             let position = node.get_property::<Transform3D>()?.position;
             let seen = eye.rotation.inverse() * (position + Vector3::y() * HEIGHT_METERS - eye.position);
@@ -130,12 +144,40 @@ fn tags(scene: &Scene, width: f32, height: f32) -> Vec<Tag> {
             }
             let team = team_color(node.get_property::<Coalition>());
             let range = (position - player).norm();
-            Some(Tag { distance: distance(range), team, at: (x, y), range })
+            Some(Tag { distance: distance(range), team, at: (x, y), range, coalition: node.get_property::<Coalition>().copied(), members: 1 })
         })
         .collect();
     tags.sort_by(|a, b| a.range.total_cmp(&b.range));
+    let mut tags = clusters(tags);
     tags.truncate(TAGS);
     tags
+}
+
+// Tags of one team close together on screen become one: at the group's middle, the nearest one's range (they
+// come nearest first). Apart again as they spread on screen
+fn clusters(nearest_first: Vec<Tag>) -> Vec<Tag> {
+    // Each group, with the sum of its members' positions
+    let mut groups: Vec<(Tag, (f32, f32))> = Vec::new();
+    for tag in nearest_first {
+        let joined = groups.iter_mut().find(|(group, sum)| {
+            let count = group.members as f32;
+            group.coalition == tag.coalition
+                && ((sum.0 / count - tag.at.0).powi(2) + (sum.1 / count - tag.at.1).powi(2)).sqrt() <= CLUSTER_PX
+        });
+        match joined {
+            Some((group, sum)) => {
+                group.members += 1;
+                sum.0 += tag.at.0;
+                sum.1 += tag.at.1;
+                group.at = (sum.0 / group.members as f32, sum.1 / group.members as f32);
+            }
+            None => {
+                let sum = tag.at;
+                groups.push((tag, sum));
+            }
+        }
+    }
+    groups.into_iter().map(|(group, _)| group).collect()
 }
 
 // Places the tags; `hidden`: none, whatever the setting (the pause menu's up)

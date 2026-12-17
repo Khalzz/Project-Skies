@@ -1588,11 +1588,8 @@ fn weapon_symbols(
 ) {
     seeker_mark(picture, sensors, area, weapons, placing);
     let Some(scale) = weapons.range else { return };
-    if weapons.page == Page::Radar {
-        picture.shifted(placing, |picture| launch_zone(picture, &scale));
-        return;
-    }
-    picture.shifted(placing, |picture| range_scale(picture, &scale));
+    // The same distance indicator (the launch zone) on the radar page and the dogfight one
+    picture.shifted(placing, |picture| launch_zone(picture, &scale));
 }
 
 // The seeker's diamond (resting) or its lock box, or the arrow to a lock off the glass

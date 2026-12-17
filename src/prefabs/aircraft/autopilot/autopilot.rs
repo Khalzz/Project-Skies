@@ -231,6 +231,28 @@ impl Autopilot {
         self.finished
     }
 
+    /// Flies at `point` from wherever it is, holding `speed` - a moving point (a formation slot) set again every
+    /// frame. Its route is gone.
+    pub fn follow(&mut self, point: Vector3<f32>, speed: f32) {
+        self.path.clear();
+        self.path.push(point);
+        self.looped = true;
+        self.next = 0;
+        self.finished = false;
+        self.leg_start = None;
+        self.speed = Speed::Hold(speed);
+    }
+
+    /// How it holds its speed.
+    pub fn speed(&self) -> Speed {
+        self.speed
+    }
+
+    /// Its pilot's skill level.
+    pub fn skill(&self) -> Difficulty {
+        self.skill
+    }
+
     /// The points it flies and whether round and round - for drawing.
     pub fn route(&self) -> (&[Vector3<f32>], bool) {
         (&self.path, self.looped)
