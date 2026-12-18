@@ -396,6 +396,8 @@ const DIAMOND_WEIGHT: f32 = 2.2; // the diamond's lines, this many times as thic
 const BLINK_SECONDS: f32 = 0.4; // how long it blinks when something leaves the jet
 pub(in crate::prefabs::aircraft::avionics) const BLINK_PERIOD: f32 = 0.1; // s shown, then as long hidden
 const LOCK_BOX_HALF: f32 = 1.5;
+// The HSD's mark: its diamond's half width (deg)
+const MARK_DIAMOND_HALF: f32 = 1.2;
 const DLZ_X: f32 = 7.0; // the AAM page's launch zone: its line, left of the altitude tape
 const NM: f32 = 1_852.0; // m
 
@@ -1631,6 +1633,34 @@ pub(in crate::prefabs::aircraft::avionics) fn seeker_mark(
             }
         }
         _ => {}
+    }
+}
+
+/*
+    The radar's lock (see radar::airborne), on any page, NAV too: a square on where the radar has it (`direction`,
+    from the jet, in the world) while that's on the glass, or the arrow to it at the glass's edge - the seeker's lock
+    box, the same size, so the two are one symbol when the seeker locks the same target.
+*/
+pub fn radar_lock_mark(picture: &mut Symbology, sensors: &Sensors, area: &[Vector2<f32>], direction: Vector3<f32>) {
+    let body = sensors.attitude.inverse() * direction;
+    let half = scaled(LOCK_BOX_HALF);
+    match on_hud(body).filter(|center| clamp_to(area, *center, half) == *center) {
+        Some(center) => picture.rectangle(center, Vector2::new(half, half)),
+        None => lock_arrow(picture, area, Vector2::new(body.x, body.y)),
+    }
+}
+
+/*
+    The HSD's mark (a datalink mark: "there's one there", nothing to shoot at) on the HUD: a diamond on it, `direction`
+    (from the jet, in the world), while that's on the glass - nothing off it, so it's never taken for the lock's
+    arrow.
+*/
+pub fn mark_diamond(picture: &mut Symbology, sensors: &Sensors, area: &[Vector2<f32>], direction: Vector3<f32>) {
+    let body = sensors.attitude.inverse() * direction;
+    let half = scaled(MARK_DIAMOND_HALF);
+    if let Some(center) = on_hud(body).filter(|center| clamp_to(area, *center, half) == *center) {
+        let (across, up) = (Vector2::new(half, 0.0), Vector2::new(0.0, half));
+        picture.path(&[center + up, center + across, center - up, center - across, center + up]);
     }
 }
 

@@ -68,12 +68,44 @@
         (action: "fire_weapon", bindings: [Key("Return"), ControllerButton("A")]),
         // The gun's trigger: it fires while held, in any master mode.
         (action: "fire_gun", bindings: [MouseButton("left"), Key("Right Ctrl")]),
-        // TMS up: a tap locks the seeker on what's in the diamond. Held past
-        // half a second: the vertical lock, which locks the first enemy
-        // through the line over the nose by itself.
-        (action: "toggle_lock", bindings: [Key("r"), ControllerButton("X")]),
-        // TMS down: lets the lock go.
-        (action: "lock_release", bindings: [Key("Backspace")]),
+        // The TMS (target management switch), four ways - each tapped, or held
+        // past half a second.
+        // Up: a tap locks the seeker on what's in the diamond; held, the
+        // vertical lock (stays on): the first enemy through the line over the
+        // nose is locked by itself.
+        (action: "tms_up", bindings: [Key("r"), ControllerButton("X")]),
+        // Down: a tap is one step back (vertical lock off, else the lock let
+        // go); held, everything off.
+        (action: "tms_down", bindings: [Key("Backspace")]),
+        // Left: a heat seeker's SPOT / SCAN.
+        (action: "tms_left", bindings: [Key("[")]),
+        // Right: the lock onto the next target, nearest first.
+        (action: "tms_right", bindings: [Key("]")]),
+        // The radar: the next search scan (how wide, how many bars), the next range scale, and the scan moved up
+        // or down while held.
+        (action: "radar_scan", bindings: [Key("5")]),
+        (action: "radar_range", bindings: [Key("6")]),
+        (action: "radar_elevation_up", bindings: [Key(".")]),
+        (action: "radar_elevation_down", bindings: [Key(",")]),
+        // An antenna elevation lever (a HOTAS knob or axis) - read as a position: where it is, the scan is,
+        // bottom of the gimbal to the top. The keys above still move it while the lever sits still.
+        (action: "radar_elevation_axis", bindings: []),
+        // The radar's cursor on its picture: across, and up (farther) or down. Keys push it all the way; an analog
+        // axis (a stick, a HOTAS cursor control) bound to the same actions pushes it as far as it's moved.
+        (action: "radar_cursor_up", bindings: [Key("Keypad 8")]),
+        (action: "radar_cursor_down", bindings: [Key("Keypad 2")]),
+        (action: "radar_cursor_left", bindings: [Key("Keypad 4")]),
+        (action: "radar_cursor_right", bindings: [Key("Keypad 6")]),
+        // The cockpit's screens: each steps to its next page (see the plane's mfd.ron)
+        (action: "mfd_left_page", bindings: [Key("7")]),
+        (action: "mfd_right_page", bindings: [Key("8")]),
+        // The DMS (display management switch), four ways: down picks the next screen to work (framed green), up
+        // none (the HUD); left and right step the screen worked to its previous or next page. The HSD worked
+        // has its own cursor (the radar cursor keys) and takes TMS up (mark) and down (let it go).
+        (action: "dms_up", bindings: [Key("Keypad /")]),
+        (action: "dms_down", bindings: [Key("Keypad 5")]),
+        (action: "dms_left", bindings: [Key("Keypad 7")]),
+        (action: "dms_right", bindings: [Key("Keypad 9")]),
         // Lets go of every fuel tank hung on the jet (jettison).
         (action: "jettison_tanks", bindings: [Key("x")]),
         // Countermeasures: one release, a quick burst, and what they release

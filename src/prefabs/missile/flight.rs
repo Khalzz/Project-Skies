@@ -17,7 +17,7 @@
 
 use std::collections::HashSet;
 
-use nalgebra::{UnitQuaternion, Vector3};
+use nalgebra::{Unit, UnitQuaternion, Vector3};
 
 use super::fuze::{self, FuzeCollider};
 use super::heat;
@@ -41,6 +41,9 @@ const PURSUIT_SECONDS: f32 = 1.0;
 /// An IR seeker doesn't count what's this close (m) - the jet that just
 /// fired it, a pass about to set the fuze off anyway.
 const SEEKER_MIN_RANGE: f32 = 150.0;
+/// The turnaround's done once its target is this close to its path (deg) - well inside the seeker's view, so
+/// proportional navigation takes it from there without it slipping back out.
+const TURNAROUND_DONE_DEG: f32 = 15.0;
 
 /// Where a target is, how it's moving, and how hot it is (see
 /// play::weapon::heat) - what the missile homes on.
@@ -133,13 +136,18 @@ pub struct MissileFlight {
     /// Flares its seeker has seen through (see `flare_resistance`) - by
     /// name, never looked at again.
     ignored: HashSet<String>,
+    /// Still free to swing round onto its launch target (see `Guidance::turnaround_time`) - off for good once
+    /// it's homing normally, lost it, or run out of time.
+    turning_round: bool,
+    /// Swinging round now: its target was past its seeker's view when guidance started.
+    swinging: bool,
 }
 
 impl MissileFlight {
     /// Off the rail at `position`, moving with the aircraft (`velocity`),
     /// turned like it (`attitude`), homing on `target` if it has one.
     pub fn launch(position: Vector3<f32>, velocity: Vector3<f32>, attitude: UnitQuaternion<f32>, target: Option<String>) -> Self {
-        Self { position, velocity, time: 0.0, target: target.map(Track::Aircraft), attitude, ignored: HashSet::new() }
+        Self { position, velocity, time: 0.0, target: target.map(Track::Aircraft), attitude, ignored: HashSet::new(), turning_round: true, swinging: false }
     }
 
     /// The aircraft it's homing on, by name - none on the sun or nothing.
@@ -344,7 +352,33 @@ impl MissileFlight {
         // Guided (after it's cleared the aircraft): homing on its target if
         // its seeker has one, and holding its path up against gravity.
         let guiding = spec.guidance.seeker != Seeker::None && self.time >= spec.guidance.guidance_delay;
-        if guiding {
+
+        // The turnaround: launched with its target off past its seeker's view (a launcher pointing the other
+        // way), it swings its path and nose straight round toward it on its thrust vectoring - at a set rate, at
+        // any speed - and homes normally once it's got it in front.
+        let mut swing_round = None;
+        if guiding && self.turning_round {
+            let toward = match &self.target {
+                Some(Track::Aircraft(_)) => target.and_then(|(_, at)| (at - self.position).try_normalize(1e-3)),
+                _ => None,
+            };
+            let off = toward.map(|toward| (toward, along.angle(&toward).to_degrees()));
+            match off {
+                // Past its seeker's view (or already swinging round): it swings, until it's got it in front
+                Some((toward, off))
+                    if self.time < spec.guidance.turnaround_time
+                        && (self.swinging || off > spec.guidance.gimbal_limit_deg)
+                        && off > TURNAROUND_DONE_DEG =>
+                {
+                    self.swinging = true;
+                    swing_round = Some(turned_toward(along, toward, spec.guidance.turnaround_rate_deg.to_radians() * h));
+                }
+                // In view from the start, got in front, out of time or nothing to swing at: normal homing from now
+                _ => self.turning_round = false,
+            }
+        }
+
+        if guiding && swing_round.is_none() {
             // Where it's homing: its target aircraft, or the sun - lost once
             // it's out of the seeker's view.
             let line_of_sight = match &self.target {
@@ -374,6 +408,10 @@ impl MissileFlight {
         }
 
         self.velocity += acceleration * h;
+        if let Some(turn) = swing_round {
+            self.velocity = turn * self.velocity;
+            self.attitude = turn * self.attitude;
+        }
         self.position += self.velocity * h;
         self.time += h;
 
@@ -414,6 +452,19 @@ impl MissileFlight {
         let limit = spec.max_g_at(speed) * 9.81;
         if across.magnitude() > limit { across.normalize() * limit } else { across }
     }
+}
+
+/// The turn taking `from` toward `to` (unit directions) by at most `max_angle` (rad). Straight opposite, it
+/// turns flat - round the up axis - unless `from` is itself straight up or down.
+fn turned_toward(from: Vector3<f32>, to: Vector3<f32>, max_angle: f32) -> UnitQuaternion<f32> {
+    let angle = from.angle(&to);
+    if angle < 1e-5 {
+        return UnitQuaternion::identity();
+    }
+    let axis = Unit::try_new(from.cross(&to), 1e-6)
+        .or_else(|| Unit::try_new(Vector3::y() - from * from.dot(&Vector3::y()), 1e-6).map(|up| Unit::new_normalize(up.cross(&from))))
+        .unwrap_or_else(|| Unit::new_normalize(from.cross(&Vector3::x())));
+    UnitQuaternion::from_axis_angle(&axis, angle.min(max_angle))
 }
 
 /// The closest a point moving from `relative_start` to `relative_end`
@@ -506,11 +557,33 @@ mod tests {
 
     #[test]
     fn a_target_behind_it_is_lost() {
-        let spec = aim9();
+        let mut spec = aim9();
+        spec.guidance.turnaround_time = 0.0;
         let mut missile = MissileFlight::launch(Vector3::new(0.0, 3000.0, 0.0), Vector3::new(0.0, 0.0, 250.0), UnitQuaternion::identity(), Some("bandit".into()));
         let (outcome, _) = fly(&mut missile, &spec, Vector3::new(0.0, 3000.0, -2000.0), Vector3::new(0.0, 0.0, -200.0), 1.0);
         assert_eq!(outcome, Outcome::Flying);
         assert_eq!(missile.target, None, "past its gimbal limit");
+    }
+
+    #[test]
+    fn launched_away_from_its_target_it_turns_round_and_hits() {
+        // A SAM's launcher pointing the other way: thrown out slow, 30 deg up, away from a jet coming in low
+        let mut spec = aim9();
+        spec.fuze.collider_proximity = true;
+        let out = Vector3::new(0.0, 0.5, -0.866);
+        let mut missile = MissileFlight::launch(Vector3::new(0.0, 5.0, 0.0), out * 40.0, facing(out), Some("bandit".into()));
+        let (outcome, time) = fly(&mut missile, &spec, Vector3::new(0.0, 600.0, 6000.0), Vector3::new(0.0, 0.0, -220.0), 30.0);
+        assert!(matches!(outcome, Outcome::Detonated { .. }), "{outcome:?} after {time:.1} s");
+    }
+
+    #[test]
+    fn the_turnaround_gives_up_after_its_time() {
+        // Turning too slowly to get it in front in time: lost, like any target past the gimbal
+        let mut spec = aim9();
+        spec.guidance.turnaround_rate_deg = 10.0;
+        let mut missile = MissileFlight::launch(Vector3::new(0.0, 3000.0, 0.0), Vector3::new(0.0, 0.0, 250.0), UnitQuaternion::identity(), Some("bandit".into()));
+        let (_, _) = fly(&mut missile, &spec, Vector3::new(0.0, 3000.0, -8000.0), Vector3::zeros(), spec.guidance.turnaround_time + 0.5);
+        assert_eq!(missile.target, None);
     }
 
     #[test]

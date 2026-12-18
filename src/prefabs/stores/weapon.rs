@@ -149,6 +149,14 @@ pub struct Guidance {
     /// one, 1 for none (see prefabs::missile::flight). Optional: 0.
     #[serde(default)]
     pub flare_resistance: f32,
+    /// Launched at a target off past its seeker's view (a ground launcher pointing the other way), it swings
+    /// round onto it for up to this long (s) instead of losing it - thrust-vectored, at `turnaround_rate_deg` -
+    /// and homes normally once it's got it in front. Optional: 0, no turnaround.
+    #[serde(default)]
+    pub turnaround_time: f32,
+    /// How fast it swings round in the turnaround (deg/s).
+    #[serde(default)]
+    pub turnaround_rate_deg: f32,
 }
 
 /// `fuze: ( ... )` - when it goes off.

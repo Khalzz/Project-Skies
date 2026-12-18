@@ -7,17 +7,29 @@
       that was picked there last (the first one on the hardpoints the first time, or once that kind's gone).
     - In A-A there are two pages: the radar one (BVR, the first time A-A is entered) and the dogfight one (DGFT).
       aa_bvr and aa_dogfight pick one, whatever weapon's picked, and A-A opens on it again next time.
-      Dogfight is the gun and the short-range missile together: whichever is picked, the lock keys and fire_weapon
+      Dogfight is the gun and the short-range missile together: whichever is picked, the TMS and fire_weapon
       work the heat seeker (while there's one on board), and fire_gun the gun.
     - next_weapon: in A-A, the next kind of air-to-air weapon on the hardpoints, then the gun, round to the first.
       With no missiles left it's the gun. In A-G: the
       bombs, then the gun (strafing) - aimed with the HUD's CCIP pipper, no lock.
-    - The gun selected, the lock keys work the same with the radar's air combat modes instead of a seeker
-      (`gun_radar`): a tap locks what's on the nose (boresight), held it's the vertical scan. With a lock the HUD
-      marks in the funnel where to put it (see gunsight).
-    - toggle_lock (TMS up): a tap locks the seeker on what's where it rests (the nose). Held past
-      VERTICAL_SCAN_HOLD it's the vertical lock while it stays held: the first aircraft through the strip over
-      the nose is locked, by itself. `unlock` (TMS down) is the only way to let a lock go.
+    - The gun selected, the TMS works the same with the radar's air combat modes instead of a seeker
+      (`gun_radar`). With a lock the HUD marks in the funnel where to put it (see gunsight).
+    - The TMS (target management switch, see tms.rs) - each way tapped, or held past tms::HOLD:
+      - up, tap: locks the seeker on what's where it rests (the diamond). Held: the vertical lock, a mode that
+        stays on after the switch is let go (the HUD shows its line): the first aircraft through the strip over
+        the nose is locked, by itself.
+      - down, tap: one step back - the vertical lock off, else the lock let go (and the seeker back to SPOT),
+        else SCAN back to SPOT. Held: all of it at once.
+      - right, tap: the lock onto the next aircraft the seeker could hold, nearest first (the nearest, unlocked).
+      - left, tap: a heat seeker's SPOT / SCAN (see fire_control) - in SCAN it looks round the diamond by itself.
+      A lock only goes with TMS down, losing it, or another weapon or mode.
+    - The radar's lock (see radar::airborne), in NAV and on the A-A radar page (BVR): TMS up, tapped with the radar
+      cursor over a contact, locks the radar on it - not a seeker's lock, nothing to launch at yet, but it stays
+      through every mode change until TMS down (tapped with no seeker lock to let go first, or held) or the radar
+      loses it. The weapons system only says so (`radar_command`); the radar does it.
+    - The HSD worked (the screen the DMS picked shows it, see mfd): TMS up and down are its - up marks the track
+      under its cursor, down lets the mark go (`mark_command`). A mark is only "there's one there": nothing locks
+      or launches at it. Left and right still work the seeker.
     - fire_weapon: held for the weapon's `hold_to_launch`, the next one goes - from the other side than the
       last, outboard first - at whatever the seeker's locked on (or what's in the diamond, or nothing).
 
@@ -29,11 +41,11 @@ use std::sync::Arc;
 use nalgebra::Vector3;
 
 use crate::prefabs::aircraft::avionics::fire_control::{self, Contact, FireControl, OwnShip, MIN_RANGE};
+use crate::prefabs::aircraft::avionics::tms::{Tms, TmsDirection, TmsEvent, TmsInput};
 use crate::prefabs::loadout::Loadout;
 use crate::prefabs::stores::weapon::{Guidance, Seeker};
 use crate::prefabs::stores::{StoreCategory, StoreSpec};
 
-const VERTICAL_SCAN_HOLD: f32 = 0.5; // s
 pub const GUN: &str = "GUN"; // the gun's entry among the A-A weapons
 // The radar's air combat modes the gun locks with: how far out (m), and how far off the nose it can follow (deg)
 const GUN_LOCK_RANGE: f32 = 3_000.0;
@@ -51,6 +63,8 @@ fn gun_radar() -> Guidance {
         navigation_constant: 0.0,
         guidance_delay: 0.0,
         flare_resistance: 1.0,
+        turnaround_time: 0.0,
+        turnaround_rate_deg: 0.0,
     }
 }
 const SHOOT_FLASH_RATE: f32 = 4.0; // the lock box flashes this many times a second while in range
@@ -69,11 +83,27 @@ pub struct WeaponInput {
     pub air_to_air: bool,
     pub air_to_ground: bool,
     pub next_weapon: bool,
-    pub lock_held: bool,
-    pub unlock: bool,   // TMS down: lets the lock go
+    pub tms: TmsInput,
     pub fire_held: bool,
     pub bvr: bool,      // in A-A: the radar page
     pub dogfight: bool, // in A-A: the dogfight page
+    pub radar_designated: bool, // the radar's cursor is over a contact it could lock
+    pub radar_locked: bool,     // the radar's locked on something
+    pub hsd_worked: bool,       // the HSD's the screen worked: TMS up and down mark (see mfd)
+}
+
+// What the TMS asked of the HSD this frame
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkCommand {
+    Mark,   // the track under its cursor
+    Unmark,
+}
+
+// What the TMS asked of the radar this frame
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RadarCommand {
+    Lock,   // the contact under the cursor
+    Unlock,
 }
 
 // A weapon to let go of: from which hardpoint, at what
@@ -120,13 +150,14 @@ pub struct Weapons {
     launch_hold: f32,
     launch_hold_weapon: Option<String>,
     launch_spent: bool,
-    lock_held: f32,
-    lock_hold_used: bool,
+    tms: Tms,
     vertical_scan: bool,
     last_fired_side: f32,
     clock: f32,
     seeker: Option<Guidance>, // the selected weapon's seeker, as of the last update
     pub cue: WeaponCue,
+    pub radar_command: Option<RadarCommand>, // this frame's, for the radar
+    pub mark_command: Option<MarkCommand>,   // this frame's, for the HSD
 }
 
 impl Weapons {
@@ -141,18 +172,26 @@ impl Weapons {
             launch_hold: 0.0,
             launch_hold_weapon: None,
             launch_spent: false,
-            lock_held: 0.0,
-            lock_hold_used: false,
+            tms: Tms::new(),
             vertical_scan: false,
             last_fired_side: 0.0,
             clock: 0.0,
             seeker: None,
             cue: WeaponCue { status: "WPN OFF".to_string(), ..Default::default() },
+            radar_command: None,
+            mark_command: None,
         }
     }
 
     pub fn vertical_scan(&self) -> bool {
         self.vertical_scan
+    }
+
+    // Everything the TMS set goes: the lock, the vertical lock, SCAN
+    fn reset_lock(&mut self) {
+        self.fire_control.drop_locks();
+        self.fire_control.scan = false;
+        self.vertical_scan = false;
     }
 
     // The gun's the weapon picked (in A-A)
@@ -205,7 +244,7 @@ impl Weapons {
                 MasterMode::AirToGround => self.last_ag.clone(),
                 MasterMode::Nav => None,
             };
-            self.fire_control.drop_locks();
+            self.reset_lock();
         }
         let kinds = match self.mode {
             MasterMode::AirToAir => loadout.kinds(|store| store.category.is_weapon() && store.has_tag("air-to-air")),
@@ -221,13 +260,13 @@ impl Weapons {
         // The last one of a kind fired (or just entering A-A): the first one left; the key: the next one, round
         if self.selected.as_ref().is_none_or(|selected| !entries.contains(selected)) {
             self.selected = entries.first().cloned();
-            self.fire_control.drop_locks();
+            self.reset_lock();
         }
         if alive && input.next_weapon && !entries.is_empty() {
             let current = self.selected.as_ref().and_then(|selected| entries.iter().position(|entry| entry == selected));
             let next = current.map_or(0, |index| (index + 1) % entries.len());
             self.selected = entries.get(next).cloned();
-            self.fire_control.drop_locks();
+            self.reset_lock();
         }
         // The A-A page, kept until the other one's picked (leaving A-A too)
         if alive && self.mode == MasterMode::AirToAir {
@@ -257,9 +296,11 @@ impl Weapons {
 
         self.cue = WeaponCue::default();
         self.seeker = None;
+        self.radar_command = None;
+        self.mark_command = None;
         if !alive {
-            self.fire_control.drop_locks();
-            self.vertical_scan = false;
+            self.reset_lock();
+            self.tms.reset();
             return None;
         }
 
@@ -272,28 +313,71 @@ impl Weapons {
         self.seeker = missile_seeker.clone();
         let seeker = if gun_only { Some(gun_radar()) } else { missile_seeker };
 
-        if input.unlock {
-            self.fire_control.drop_locks();
-            self.vertical_scan = false;
+        // SCAN's a heat seeker's
+        let heat_seeker = !gun_only && seeker.as_ref().is_some_and(|seeker| seeker.seeker == Seeker::InfraRed);
+        if !heat_seeker {
+            self.fire_control.scan = false;
         }
-        // The lock key: a tap acts when it's let go, a hold is the vertical lock
-        if input.lock_held {
-            self.lock_held += dt;
-            if !self.lock_hold_used && self.lock_held >= VERTICAL_SCAN_HOLD && seeker.is_some() {
-                self.lock_hold_used = true;
-                self.fire_control.drop_locks();
-                self.vertical_scan = true;
-            }
-        } else {
-            // A tap locks (a lock already held stays); only `unlock` lets it go
-            if self.lock_held > 0.0 && !self.lock_hold_used && self.fire_control.seeker_target.is_none() {
-                if let Some(seeker) = &seeker {
-                    self.fire_control.lock(own, contacts, seeker);
+        // Where the radar takes the TMS: NAV and the A-A radar page
+        let radar_page = self.mode == MasterMode::Nav || (self.mode == MasterMode::AirToAir && !self.aa_dogfight);
+        for event in self.tms.update(input.tms, dt) {
+            let seeker_busy = self.fire_control.seeker_target.is_some() || self.vertical_scan;
+            match event {
+                TmsEvent::Tap(TmsDirection::Up) | TmsEvent::Hold(TmsDirection::Up) if input.hsd_worked => {
+                    self.mark_command = Some(MarkCommand::Mark);
+                    continue;
                 }
+                TmsEvent::Tap(TmsDirection::Down) | TmsEvent::Hold(TmsDirection::Down) if input.hsd_worked => {
+                    self.mark_command = Some(MarkCommand::Unmark);
+                    continue;
+                }
+                TmsEvent::Tap(TmsDirection::Up) if radar_page && input.radar_designated => {
+                    self.radar_command = Some(RadarCommand::Lock);
+                    continue;
+                }
+                TmsEvent::Tap(TmsDirection::Down) if input.radar_locked && !seeker_busy => {
+                    self.radar_command = Some(RadarCommand::Unlock);
+                    continue;
+                }
+                TmsEvent::Hold(TmsDirection::Down) if input.radar_locked => self.radar_command = Some(RadarCommand::Unlock),
+                _ => {}
             }
-            self.vertical_scan = false;
-            self.lock_held = 0.0;
-            self.lock_hold_used = false;
+            let Some(seeker) = &seeker else { continue };
+            match event {
+                // A lock already held stays
+                TmsEvent::Tap(TmsDirection::Up) => {
+                    if self.fire_control.seeker_target.is_none() && self.fire_control.lock(own, contacts, seeker) {
+                        self.vertical_scan = false;
+                    }
+                }
+                TmsEvent::Hold(TmsDirection::Up) => {
+                    self.fire_control.drop_locks();
+                    self.fire_control.scan = false;
+                    self.vertical_scan = true;
+                }
+                TmsEvent::Tap(TmsDirection::Down) => {
+                    if self.vertical_scan {
+                        self.vertical_scan = false;
+                    } else {
+                        // With a lock, SCAN would only take it again: back to SPOT too
+                        self.fire_control.drop_locks();
+                        self.fire_control.scan = false;
+                    }
+                }
+                TmsEvent::Hold(TmsDirection::Down) => self.reset_lock(),
+                TmsEvent::Tap(TmsDirection::Right) => {
+                    if self.fire_control.next_target(own, contacts, seeker) {
+                        self.vertical_scan = false;
+                    }
+                }
+                TmsEvent::Tap(TmsDirection::Left) if heat_seeker => {
+                    self.fire_control.scan = !self.fire_control.scan;
+                    if self.fire_control.scan {
+                        self.vertical_scan = false;
+                    }
+                }
+                TmsEvent::Tap(TmsDirection::Left) | TmsEvent::Hold(TmsDirection::Left | TmsDirection::Right) => {}
+            }
         }
         match &seeker {
             Some(seeker) if self.vertical_scan => {
@@ -369,7 +453,11 @@ impl Weapons {
             // The HUD shows the page's name, and the gun's rounds, on their own
             None if strafing => String::new(),
             Some((store, count)) => {
-                let state = if locked.is_some() { "LOCK" } else { "" };
+                let state = match () {
+                    _ if locked.is_some() => "LOCK",
+                    _ if self.fire_control.scan => "SCAN",
+                    _ => "",
+                };
                 format!("{} x{count}  {state}", store.label).trim_end().to_string()
             }
             None if gun_only => String::new(),
@@ -387,6 +475,8 @@ impl Weapons {
                 }),
                 // Where it rests: the nose, or where the helmet cues it - a missile's seeker only
                 None if gun_only => None,
+                // In SCAN: where it's sweeping
+                None if self.fire_control.scan => Some(SeekerCue::Diamond { direction: self.fire_control.seeker_direction }),
                 None => Some(SeekerCue::Diamond { direction: self.fire_control.rest_direction(own, seeker) }),
             };
         }

@@ -23,11 +23,12 @@ pub fn standard() -> FramePlan {
         .insert_after_scene("opaque", |steps| steps.copy_depth().scene("water"))
 }
 
-/// The sandbox: the world, its aerial perspective, the cockpit HUD and the helmet display into their own image, then
+/// The sandbox: the cockpit screens' pictures into their images first (the world shows them - see
+/// avionics::mfd::present), then the world, its aerial perspective, the cockpit HUD and the helmet display into their own image, then
 /// g_vision copying the world and that HUD onto the screen with the G effects (greying,
 /// blacking, redding out) over both; everything after it (the gizmos, the menus) stays sharp.
 pub fn sandbox() -> FramePlan {
-    FramePlan::new()
+    crate::prefabs::aircraft::avionics::mfd::present::plan_steps(FramePlan::new())
         .scene("opaque")
         .copy_depth()
         .scene("water")
@@ -49,6 +50,10 @@ pub fn sandbox() -> FramePlan {
         .lines(crate::scenes::play::heat_view::HEAT_LINES)
         .text(crate::scenes::play::heat_view::HEAT_TEXT)
         .lines(crate::prefabs::ground_unit::air_defense::sam::LINK_LINES)
+        // F5's radars view: the jet radar's B-scope, over the world
+        .lines(crate::prefabs::radar::scope::SCOPE_LINES)
+        .text(crate::prefabs::radar::scope::SCOPE_TEXT)
+        .lines(crate::prefabs::unit_indicator::MISSILE_LINES)
         .nodes_3d()
         .nodes_2d()
         .ui(UiPass::All)

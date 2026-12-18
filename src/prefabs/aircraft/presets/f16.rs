@@ -27,6 +27,7 @@ use crate::prefabs::aircraft::flight_controls::flight_controls::FlightControls;
 use crate::prefabs::aircraft::powerplant::powerplant::Powerplant;
 use crate::prefabs::aircraft::powerplant::{Engine, EngineRole, Fuel, Spool, ThrustMap, ThrustStage};
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
+use crate::prefabs::radar::AircraftRadar;
 use crate::prefabs::aircraft::armament::{Armament, Countermeasures, Dispenser, Gun};
 use crate::prefabs::loadout::{Hardpoint, Loadout, Mount};
 use crate::prefabs::stores::StoreCategory;
@@ -499,6 +500,7 @@ impl Aircraft {
             ),
             cameras,
             sensors: Sensors::default(),
+            radar: AircraftRadar::load("f16").map_err(|error| eprintln!("{error}")).ok(),
             damage,
             vapor: Vapor::default(),
             water: Default::default(),

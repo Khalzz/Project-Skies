@@ -11,6 +11,12 @@
 //!   and the seeker's range - even going down in flames, its heat still
 //!   there - until the pilot lets it go (`unlock`) or it's lost. Missiles
 //!   already fired home on their own and don't care.
+//! - in SCAN (`scan`, a heat seeker's other mode - SPOT, the default, is
+//!   the above) the unlocked seeker searches a circle round where it rests
+//!   instead, wider than its field of view, and locks the first enemy it
+//!   finds there by itself;
+//! - `next_target` steps the lock to the next enemy it could hold, nearest
+//!   first.
 //!
 //! Nothing selected (or a weapon without a seeker): nothing's locked.
 //!
@@ -54,6 +60,11 @@ pub const SEEKER_FIELD_DEG: f32 = 2.5;
 const SEEKER_SLEW_DEG_S: f32 = 120.0;
 /// Locked: the seeker's on its target, this close (degrees).
 const ON_TARGET_DEG: f32 = 1.0;
+/// SCAN: how wide it searches (degrees off where it rests), the circle the
+/// diamond sweeps (degrees off where it rests) and how fast (turns a second).
+pub const SCAN_FIELD_DEG: f32 = 8.0;
+const SCAN_SWEEP_DEG: f32 = 5.0;
+const SCAN_TURNS_S: f32 = 1.5;
 /// Closer than this the missile can't arm and turn in time (m).
 pub const MIN_RANGE: f32 = 300.0;
 
@@ -66,11 +77,14 @@ pub struct FireControl {
     /// direction - the helmet display's cross), None: the nose. Set every
     /// frame by whoever knows where the pilot looks.
     pub cue: Option<Vector3<f32>>,
+    /// The seeker's in SCAN (else SPOT).
+    pub scan: bool,
+    scan_phase: f32,
 }
 
 impl FireControl {
     pub fn new() -> Self {
-        Self { seeker_direction: Vector3::z(), seeker_target: None, cue: None }
+        Self { seeker_direction: Vector3::z(), seeker_target: None, cue: None, scan: false, scan_phase: 0.0 }
     }
 
     /// Where the unlocked seeker rests: the helmet's `cue`, while that's
@@ -96,6 +110,23 @@ impl FireControl {
     /// already going down. Whether it found one.
     pub fn lock(&mut self, own: &OwnShip, contacts: &[Contact], seeker: &Guidance) -> bool {
         self.seeker_target = in_seeker_view(own, contacts, seeker, self.rest_direction(own, seeker));
+        self.seeker_target.is_some()
+    }
+
+    /// Steps the lock to the next enemy the seeker could hold (inside its
+    /// gimbal limit and range, not going down) - by range, nearest first,
+    /// round to the nearest after the farthest; unlocked, the nearest.
+    /// Whether there's one.
+    pub fn next_target(&mut self, own: &OwnShip, contacts: &[Contact], seeker: &Guidance) -> bool {
+        let range = |contact: &&Contact| (contact.position - own.position).magnitude();
+        let mut holdable: Vec<&Contact> = contacts.iter()
+            .filter(|contact| !contact.falling && range(contact) <= seeker.lock_range)
+            .filter(|contact| own.boresight().angle(&(contact.position - own.position)).to_degrees() <= seeker.gimbal_limit_deg)
+            .collect();
+        holdable.sort_by(|a, b| range(a).total_cmp(&range(b)));
+        let current = self.seeker_target.as_ref().and_then(|name| holdable.iter().position(|contact| contact.name == *name));
+        let next = current.map_or(0, |index| (index + 1) % holdable.len().max(1));
+        self.seeker_target = holdable.get(next).map(|contact| contact.name.clone());
         self.seeker_target.is_some()
     }
 
@@ -132,6 +163,21 @@ impl FireControl {
         // by the helmet, it's on the pilot's line of sight straight away -
         // the cross is the seeker, no lag behind the head.
         let rest = self.rest_direction(own, seeker);
+        // SCAN, unlocked: it locks the first enemy in its circle, and
+        // until then the diamond sweeps round it.
+        if target.is_none() && self.scan {
+            // (Held from the next frame on, like any lock.)
+            let found = in_view_of(own, contacts, seeker, rest, SCAN_FIELD_DEG)
+                .and_then(|name| contacts.iter().find(|contact| contact.name == name));
+            if let Some(found) = found {
+                self.seeker_target = Some(found.name.clone());
+                self.slew((found.position - own.position).normalize(), delta_time);
+                return;
+            }
+            self.scan_phase = (self.scan_phase + SCAN_TURNS_S * delta_time).fract();
+            self.seeker_direction = sweep(rest, own, self.scan_phase);
+            return;
+        }
         if target.is_none() && rest != boresight {
             self.seeker_direction = rest;
             return;
@@ -194,10 +240,26 @@ pub fn in_vertical_scan(own: &OwnShip, contacts: &[Contact], seeker: &Guidance) 
 /// The enemy in the seeker's field of view looking along `look` (a world
 /// direction) and in its range - the nearest, not one already going down.
 pub fn in_seeker_view(own: &OwnShip, contacts: &[Contact], seeker: &Guidance, look: Vector3<f32>) -> Option<String> {
+    in_view_of(own, contacts, seeker, look, SEEKER_FIELD_DEG)
+}
+
+/// Where the SCAN diamond is, `phase` (0-1) round its circle about `rest`.
+fn sweep(rest: Vector3<f32>, own: &OwnShip, phase: f32) -> Vector3<f32> {
+    let up = own.rotation * Vector3::y();
+    let side = rest.cross(&up).try_normalize(1e-6).unwrap_or_else(|| rest.cross(&Vector3::x()).normalize());
+    let over = side.cross(&rest).normalize();
+    let angle = phase * std::f32::consts::TAU;
+    let radius = SCAN_SWEEP_DEG.to_radians();
+    (rest * radius.cos() + (side * angle.cos() + over * angle.sin()) * radius.sin()).normalize()
+}
+
+/// The nearest enemy within `field_deg` of `look`, in the seeker's range and
+/// not going down.
+fn in_view_of(own: &OwnShip, contacts: &[Contact], seeker: &Guidance, look: Vector3<f32>, field_deg: f32) -> Option<String> {
     let range = |contact: &Contact| (contact.position - own.position).magnitude();
     contacts.iter()
         .filter(|contact| !contact.falling && range(contact) <= seeker.lock_range)
-        .filter(|contact| look.angle(&(contact.position - own.position)).to_degrees() <= SEEKER_FIELD_DEG)
+        .filter(|contact| look.angle(&(contact.position - own.position)).to_degrees() <= field_deg)
         .min_by(|a, b| range(a).total_cmp(&range(b)))
         .map(|contact| contact.name.clone())
 }
@@ -357,6 +419,39 @@ mod tests {
         let aside = bandit("aside", Vector3::new(3000.0 * 20f32.to_radians().tan(), 3000.0 + 3000.0 * 40f32.to_radians().tan(), 3000.0));
         let under = bandit("under", Vector3::new(0.0, 3000.0 - 3000.0 * 30f32.to_radians().tan(), 3000.0));
         assert_eq!(in_vertical_scan(&own(), &[aside, under], &seeker()), None);
+    }
+
+    #[test]
+    fn scan_locks_what_comes_into_its_circle() {
+        // 6 degrees off the nose: outside SPOT's view, inside SCAN's.
+        let aside = bandit("aside", Vector3::new(3000.0 * 6f32.to_radians().tan(), 3000.0, 3000.0));
+        let mut fire_control = FireControl::new();
+        run(&mut fire_control, std::slice::from_ref(&aside), 0.5);
+        assert_eq!(fire_control.seeker_target, None, "SPOT doesn't look for it");
+        fire_control.scan = true;
+        run(&mut fire_control, std::slice::from_ref(&aside), 1.0 / 60.0);
+        assert_eq!(fire_control.seeker_target.as_deref(), Some("aside"));
+        // Nothing to find: the diamond sweeps off the nose.
+        let mut fire_control = FireControl { scan: true, ..FireControl::new() };
+        run(&mut fire_control, &[], 0.2);
+        let off = own().boresight().angle(&fire_control.seeker_direction).to_degrees();
+        assert!((off - SCAN_SWEEP_DEG).abs() < 0.1, "{off}");
+    }
+
+    #[test]
+    fn next_target_steps_through_them_nearest_first() {
+        let near = bandit("near", Vector3::new(500.0, 3000.0, 2000.0));
+        let mid = bandit("mid", Vector3::new(-800.0, 3000.0, 4000.0));
+        let behind = bandit("behind", Vector3::new(0.0, 3000.0, -3000.0));
+        let contacts = [mid, behind, near];
+        let mut fire_control = FireControl::new();
+        let mut step = || {
+            fire_control.next_target(&own(), &contacts, &seeker());
+            fire_control.seeker_target.clone()
+        };
+        assert_eq!(step().as_deref(), Some("near"));
+        assert_eq!(step().as_deref(), Some("mid"));
+        assert_eq!(step().as_deref(), Some("near"), "round again - never the one behind");
     }
 
     #[test]

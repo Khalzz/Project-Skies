@@ -260,6 +260,7 @@ impl Aircraft {
             ),
             cameras,
             sensors: Sensors::default(),
+            radar: None,
             damage,
             vapor: Vapor::default(),
             water: Default::default(),

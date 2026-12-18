@@ -57,7 +57,7 @@ fn flies(jet: Aircraft, route: &[(f32, f32, f32)], cruise: f32, seconds: f32) {
         let commands = jet.flight_controls.commands(&jet.sensors, STEP);
         jet.airframe.command(&commands, STEP);
         jet.powerplant.set_lever(EngineRole::Main, commands.throttle);
-        jet.airframe.apply_aero(body, &atmosphere);
+        jet.airframe.apply_aero(body, &atmosphere, false);
         jet.powerplant.spool(STEP);
         jet.powerplant.apply_thrust(body);
 

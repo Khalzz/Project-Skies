@@ -189,7 +189,8 @@ impl Behavior for Bullets {
         let Some(rounds) = node.get_property_mut::<Rounds>() else { return };
         let dt = app.time.delta_time;
         let gravity = app.physics.gravity();
-        let sea_level = app.particles.sea_level();
+        // A world height, into the scene's local numbers (the floating origin moves up too)
+        let sea_level = app.particles.sea_level().map(|sea| sea - app.origin.origin().y as f32);
         self.since_impact += dt;
         self.since_hit += dt;
 

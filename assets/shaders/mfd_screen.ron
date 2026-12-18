@@ -1,0 +1,15 @@
+// mfd_screen.wgsl's settings - a cockpit screen's glass showing a display slot (see
+// src/prefabs/aircraft/avionics/mfd/present.rs).
+(
+    kind: Surface,
+    // The glass casts nothing the bezel around it doesn't
+    casts_shadows: false,
+    params: {
+        "glass": (0.015, 0.018, 0.02, 1.0),
+        // The mesh's texture coordinates as they are (the game sets each screen's own - see mfd::uv_map)
+        "map_x": (1.0, 0.0, 0.0, 0.0),
+        "map_y": (0.0, 1.0, 0.0, 0.0),
+        "brightness": 1.0,
+        "flip": (0.0, 0.0),
+    },
+)

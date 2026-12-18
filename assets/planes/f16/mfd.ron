@@ -1,0 +1,19 @@
+// The F-16's two multifunction displays (see src/prefabs/aircraft/avionics/mfd). Each is an object in f16.glb - its
+// bezel, its 20 buttons and its glass - and only the glass (its "Screen" material) shows the picture.
+//
+// `pages` are what a screen steps through with its `page_action` (the first shown at the start):
+//   "fcr"    the fire-control radar: the B-scope - bearing across, range up, the whole screen; the cursor, the scan's controls
+//   "hsd"    the horizontal situation: the jet from above in the middle, the radar's cone, range rings all round,
+//            contacts and datalink behind it too
+//   "wpns"   the stations, each with what hangs on it
+//   "blank"  nothing - the screen dark
+// `brightness` is how bright it shines (1 if left out), `flip: (across, upside_down)` mirrors the picture for a mesh
+// whose texture coordinates are laid out the other way.
+(
+  screens: [
+    (name: "left", node: "mfd-l", material: Some("Screen"),
+     pages: ["fcr", "hsd", "wpns", "blank"], page_action: Some("mfd_left_page")),
+    (name: "right", node: "mfd-r", material: Some("Screen"),
+     pages: ["hsd", "fcr", "wpns", "blank"], page_action: Some("mfd_right_page")),
+  ],
+)

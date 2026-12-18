@@ -18,7 +18,7 @@ pub const AIRSPACE: &str = "airspace";
 /// What's round every missile this frame.
 #[derive(Default)]
 pub struct Airspace {
-    /// Every aircraft still flying (and those falling, still hot) and every
+    /// Every aircraft still flying (and those falling, still hot - not those down on the ground or in the sea) and every
     /// flare burning - where, how it's moving, how hot, what the fuze hits.
     pub aircraft: Vec<TargetTrack>,
     /// The land and runway.

@@ -81,7 +81,8 @@ impl Behavior for DroppedStore {
         else {
             return;
         };
-        let sea_level = app.particles.sea_level().unwrap_or(f32::MIN);
+        // A world height, into the scene's local numbers (the floating origin moves up too)
+        let sea_level = app.particles.sea_level().map_or(f32::MIN, |sea| sea - app.origin.origin().y as f32);
         if self.age > LIFETIME || position.y < sea_level - 5.0 {
             scene.despawn(node.id.clone());
             return;

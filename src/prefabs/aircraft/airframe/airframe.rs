@@ -35,6 +35,13 @@ use crate::prefabs::{
 */
 
 const METERS_PER_NEWTON: f32 = 1.0 / 5_000.0;
+// A wreck (destroyed in the air): what's left of its surfaces' lift, and how much more drag the broken-up,
+// tumbling airframe makes - so it falls instead of gliding on with its controls jammed
+const WRECK_LIFT: f32 = 0.2;
+const WRECK_DRAG: f32 = 1.6;
+// How much of the empty mass is the lifting surfaces' structure, shared out between them by area: what goes when
+// one's torn off (see `lost_structure`)
+const SURFACE_STRUCTURE_SHARE: f32 = 0.15;
 const KNOTS_PER_MS: f32 = 1.943_844;
 
 pub struct Mass {
@@ -98,16 +105,34 @@ impl Airframe {
         self
     }
 
-    pub fn step(&mut self, id: &str, physics: &mut PhysicsWorld, atmosphere: &Atmosphere, dt: f32) {
+    // `wreck`: it's been destroyed in the air (see WRECK_LIFT)
+    pub fn step(&mut self, id: &str, physics: &mut PhysicsWorld, atmosphere: &Atmosphere, wreck: bool, dt: f32) {
         self.landing_gear.step(id, physics, dt);
 
         if let Some(body) = physics.body_mut(id) {
-            self.apply_aero(body, atmosphere);
+            self.apply_aero(body, atmosphere, wreck);
         }
     }
 
-    // The air's forces on the body, this step
-    pub fn apply_aero(&mut self, body: &mut RigidBody, atmosphere: &Atmosphere) {
+    /*
+        The torn-off surfaces' mass, gone with them: each one's share of SURFACE_STRUCTURE_SHARE of the empty
+        mass (by its area among all the surfaces'), at its middle - (kg, where, in the aircraft's frame).
+    */
+    pub fn lost_structure(&self) -> Vec<(f32, Vector3<f32>)> {
+        let total_area: f32 = self.surfaces.iter().map(|surface| surface.body.planform.area()).sum();
+        if total_area <= 0.0 {
+            return Vec::new();
+        }
+        let per_m2 = self.mass.empty * SURFACE_STRUCTURE_SHARE / total_area;
+        self.surfaces
+            .iter()
+            .filter(|surface| surface.integrity.destroyed())
+            .map(|surface| (surface.body.planform.area() * per_m2, surface.on_aircraft(surface.body.planform.middle())))
+            .collect()
+    }
+
+    // The air's forces on the body, this step - a wreck's lift mostly gone and its drag up (see WRECK_LIFT)
+    pub fn apply_aero(&mut self, body: &mut RigidBody, atmosphere: &Atmosphere, wreck: bool) {
         let rotation = *body.rotation();
         let position = *body.translation();
         let density = atmosphere.air_at(position.y).density;
@@ -132,6 +157,12 @@ impl Airframe {
             .chain(self.fuselage.aero.aero_forces(&airflow, density))
             .chain(self.speedbrake.aero_forces(&airflow, density))
             .collect();
+        if wreck {
+            for aero in &mut self.aero {
+                aero.lift *= WRECK_LIFT;
+                aero.drag *= WRECK_DRAG;
+            }
+        }
 
         for aero in &self.aero {
             let point = position + rotation * aero.point;

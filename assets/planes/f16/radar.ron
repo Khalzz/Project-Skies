@@ -1,0 +1,38 @@
+// The F-16's fire control radar, as the game plays it (see src/prefabs/radar/airborne.rs). Gameplay values,
+// loosely after a fighter's pulse-doppler radar - not real performance data.
+(
+    // The antenna inside the radome, about a meter behind the nose's tip (the nose ends at z -10.57), looking
+    // straight ahead along the nose (-Z)
+    mount: (position: (0.0, 0.0, -9.6), direction: (0.0, 0.0, -1.0)),
+    // How far off the nose the antenna can turn (deg): the whole scan stays inside it
+    gimbal_deg: 60.0,
+    // How far it sees (m)
+    range: 80000.0,
+    // The beam's width and height (deg)
+    beam_deg: (4.0, 4.0),
+    // How fast the beam sweeps across (deg/s)
+    sweep_speed_deg: 120.0,
+    // How far apart the bars are (deg): a little less than the beam, so they overlap
+    bar_spacing_deg: 3.5,
+    // The search scans, stepped through in order (the first at start): ± azimuth (deg) and bars. Wide and tall
+    // finds more, but comes back round to each contact slower (±60 4 bars: every 4 s; ±10 2 bars: every 0.33 s)
+    search: [
+        (azimuth_deg: 60.0, bars: 4),
+        (azimuth_deg: 30.0, bars: 4),
+        (azimuth_deg: 30.0, bars: 2),
+        (azimuth_deg: 10.0, bars: 2),
+    ],
+    // The range scales (km), stepped through in order
+    ranges_km: [20.0, 40.0, 80.0],
+    // Looking down, a target moving slower than this (m/s) toward or away from the radar is lost in the ground's
+    // echo - the notch
+    notch_speed: 30.0,
+    // How fast the scan is moved up or down (deg/s), pushed all the way
+    elevation_rate_deg: 60.0,
+    // The cursor on the radar's picture: how fast it moves across (deg/s) and up or down (range scales a second),
+    // pushed all the way, and how close to a contact (a share of the picture) it designates it
+    cursor: (bearing_rate_deg: 40.0, range_rate: 0.5, capture: 0.06),
+    // How far off a paint is (one standard deviation): range (m, plus a share of the distance), angle (a share of
+    // the beam), closure (m/s). The track smooths them out over a few paints
+    noise: (range_m: 30.0, range_share: 0.002, angle_share: 0.08, closure_mps: 3.0),
+)

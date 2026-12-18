@@ -193,7 +193,9 @@ impl Missile {
     /// Flies `delta_time` through the airspace, and moves its model and
     /// smoke there - ending it if that's how the step ended.
     fn fly(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App, delta_time: f32) {
-        let sea_level = app.particles.sea_level().unwrap_or(0.0);
+        // The particles' sea level is a world height; the flight is in the scene's local numbers, which move with
+        // the floating origin (up too, once the camera's high enough) - see WorldOrigin
+        let sea_level = app.particles.sea_level().unwrap_or(0.0) - app.origin.origin().y as f32;
         let outcome = {
             let airspace = scene
                 .get_node(AIRSPACE)

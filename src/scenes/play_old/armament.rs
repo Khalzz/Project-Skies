@@ -307,7 +307,7 @@ impl PlayOld {
         // key is back to its taps (a lock it caught stays). So a tap acts
         // when it's let go, and a hold isn't a tap too.
         const VERTICAL_SCAN_HOLD_SECONDS: f32 = 0.5;
-        if has_control && app.input.is_action_pressed("toggle_lock") {
+        if has_control && app.input.is_action_pressed("tms_up") {
             self.weapons.lock_held += delta_time;
             if !self.weapons.lock_hold_used
                 && self.weapons.lock_held >= VERTICAL_SCAN_HOLD_SECONDS

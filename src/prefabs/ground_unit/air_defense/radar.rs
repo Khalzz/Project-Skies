@@ -13,64 +13,24 @@ use pankarta_software::scene_manager::scene_nodes::child_id;
 use pankarta_software::prelude::*;
 use pankarta_software::scene_manager::node::properties::Parent;
 use sdl2::sys::{KeyCode, SDL_Keycode};
-use std::collections::HashMap;
 
 use crate::scenes::play::battleground::battleground::Coalition;
 
 use super::super::utils;
 use super::super::Destroyed;
 use super::sam::link_line;
-
-/// What the radar knows a contact is. The radar has no coalition of its own yet, so it can't
-/// say friend or foe - only which coalition the contact's IFF answered with.
-#[derive(Clone, Debug)]
-enum ContactState {
-    /// Painted once - no IFF yet.
-    Unidentified,
-    /// Its IFF answered: the coalition it flies for.
-    Identified(Coalition),
-}
-
-#[derive(Clone, Debug)]
-enum ContactAge {
-    /// Painted once.
-    New,
-    /// Painted again on a later sweep - that's when it's interrogated (IFF).
-    Old,
-}
-
-#[derive(Clone, Debug)]
-pub struct Contact {
-    /// Where the plane was when the beam last painted it - not where it is now.
-    position: Vector3<f32>,
-    state: ContactState,
-    age: ContactAge,
-    /// Seconds since the beam last painted it.
-    since_painted: f32,
-    /// Seconds since its line last flashed (a paint, or a pulse) - it fades out over
-    /// `CONTACT_FADE`.
-    since_flash: f32,
-    /// Sweeps in a row the beam came round without finding it - one pulse each. Dropped after
-    /// `LOST_PULSES`.
-    pulses: u32,
-}
-
-/// What a radar tells whoever it's linked to about a contact it holds.
-#[derive(Clone, Debug)]
-pub struct Track {
-    pub id: String,
-    /// Where the beam last painted it.
-    pub position: Vector3<f32>,
-    /// The coalition its IFF answered with - none: not identified (yet, or it doesn't answer).
-    pub coalition: Option<Coalition>,
-}
+use crate::prefabs::radar::{self, contacts::CONTACT_FADE, measure::{self, NoiseSpec}, scan::{self, Sweep}, ContactTable, SensorTrack};
+use rand::{rngs::StdRng, SeedableRng};
+pub use crate::prefabs::radar::RADAR_GIZMOS;
 
 #[derive(Clone, Debug)]
 pub struct Radar {
     pub detection_range: f32,
     /// Draws the radar beam - where the antenna is looking, out to `detection_range`.
     pub debug: bool,
-    contacts: HashMap<String, Contact>,
+    contacts: ContactTable,
+    /// Draws its measurements' noise.
+    rng: StdRng,
 }
 
 impl Radar {
@@ -78,24 +38,14 @@ impl Radar {
         Radar {
             detection_range,
             debug,
-            contacts: HashMap::new(),
+            contacts: ContactTable::default(),
+            rng: StdRng::from_entropy(),
         }
     }
 
-    /// Every contact it still holds (not lost) - for the units linked to it.
-    pub fn tracks(&self) -> Vec<Track> {
-        self.contacts
-            .iter()
-            .filter(|(_, contact)| contact.pulses == 0)
-            .map(|(id, contact)| Track {
-                id: id.clone(),
-                position: contact.position,
-                coalition: match contact.state {
-                    ContactState::Identified(coalition) => Some(coalition),
-                    ContactState::Unidentified => None,
-                },
-            })
-            .collect()
+    /// Every contact it still holds (not lost) - for the units linked to it. `source` is its node id.
+    pub fn tracks(&self, source: &str) -> Vec<SensorTrack> {
+        self.contacts.tracks(source)
     }
 
     pub fn prefab(self, node: Node) -> Node {
@@ -137,10 +87,8 @@ impl Radar {
     /// than that at low frame rates - so it checks the whole slice it swept, not just where it
     /// ended.
     fn scan(&mut self, node: &Node, scene: &SceneAccess, physics: &PhysicsWorld, step: f32, delta_time: f32) {
-        for contact in self.contacts.values_mut() {
-            contact.since_painted += delta_time;
-            contact.since_flash += delta_time;
-        }
+        self.contacts.age(delta_time);
+        let frame_time = 360.0 / ANTENNA_SPEED;
 
         if let (Some((tip, rotation)), Some(unit)) = (
             self.antenna_pose(node, scene),
@@ -149,7 +97,14 @@ impl Radar {
             // Which way the antenna points now, around the unit's Y axis (rad).
             let forward = unit.rotation.inverse() * (rotation * Vector3::z());
             let heading = forward.x.atan2(forward.z);
-            let half_width = (BEAM_WIDTH / 2.0).to_radians();
+            // The slice it turned through this frame: a thin fan from the horizon up to BEAM_HEIGHT
+            let sweep = Sweep {
+                az_from: heading - step,
+                az_to: heading,
+                el_low: 0.0,
+                el_high: BEAM_HEIGHT.to_radians(),
+                half_width: (BEAM_WIDTH / 2.0).to_radians(),
+            };
 
             // Whatever has a body inside the sensor's sphere: only moving ones (dynamic), so
             // the ground, the island and other units' sensors aren't contacts
@@ -157,10 +112,18 @@ impl Radar {
                 if id == node.id {
                     continue;
                 }
-                let Some(position) = physics
+                // A jet down on the ground or in the sea: a wreck lying there, not a contact
+                let down = scene
+                    .get_node(id)
+                    .and_then(|other| other.get_behavior::<crate::prefabs::aircraft::aircraft::Aircraft>())
+                    .is_some_and(|aircraft| aircraft.damage.down());
+                if down {
+                    continue;
+                }
+                let Some((position, velocity)) = physics
                     .body(id)
                     .filter(|body| body.is_dynamic())
-                    .map(|body| *body.translation())
+                    .map(|body| (*body.translation(), *body.linvel()))
                 else {
                     continue;
                 };
@@ -169,79 +132,26 @@ impl Radar {
                 if offset.norm() > self.detection_range {
                     continue;
                 }
-                let elevation = offset.y.atan2(offset.x.hypot(offset.z)).to_degrees();
-                if !(0.0..=BEAM_HEIGHT).contains(&elevation) {
+                let (az, el) = scan::angles(offset);
+                if !sweep.covers(az, el) {
                     continue;
                 }
-                // How far the plane is round from where the beam started this frame (0..2π).
-                let behind =
-                    (offset.x.atan2(offset.z) - (heading - step)).rem_euclid(std::f32::consts::TAU);
-                let swept =
-                    behind <= step + half_width || behind >= std::f32::consts::TAU - half_width;
-                if !swept {
+                // The ground, a building, another unit between the antenna and it hides it
+                if !radar::line_of_sight(physics, tip, position, &node.id, id) {
                     continue;
                 }
-                // The ground, a building, another unit between the antenna and it hides it: the beam doesn't go
-                // through. What the ray meets first has to be the contact itself (or nothing, just short of it)
-                let path = position - tip;
-                let blocked = physics
-                    .cast_ray(tip, path, path.norm(), Some(&node.id))
-                    .is_some_and(|hit| hit.node.as_deref() != Some(id) && hit.distance < path.norm() - LOS_MARGIN);
-                if blocked {
-                    continue;
-                }
-
-                match self.contacts.get_mut(id) {
-                    // Seen before: painted again - and, the first time that happens on a later
-                    // sweep, its IFF. The beam stays on a plane for a few frames as it passes
-                    // (it's about as wide as it turns in one), so paints less than half a turn
-                    // apart are the same pass, not a second one.
-                    Some(contact) => {
-                        let new_pass = contact.since_painted >= 180.0 / ANTENNA_SPEED;
-                        if new_pass && matches!(contact.age, ContactAge::New) {
-                            contact.age = ContactAge::Old;
-                            // Its IFF answers with its team - none: it doesn't answer, still unknown
-                            if let Some(coalition) = scene
-                                .get_node(id)
-                                .and_then(|other| other.get_property::<Coalition>())
-                            {
-                                contact.state = ContactState::Identified(*coalition);
-                            }
-                        }
-                        contact.position = position;
-                        contact.since_painted = 0.0;
-                        contact.since_flash = 0.0;
-                        contact.pulses = 0;
-                    }
-                    None => {
-                        self.contacts.insert(
-                            id.to_string(),
-                            Contact {
-                                position,
-                                state: ContactState::Unidentified,
-                                age: ContactAge::New,
-                                since_painted: 0.0,
-                                since_flash: 0.0,
-                                pulses: 0,
-                            },
-                        );
-                    }
-                }
+                // What the echo says, never exactly where it is (the beam's as tall as the fan, so only
+                // its width sets the angle's error - up and down it's the narrow one too, the array's height)
+                let beam = (BEAM_WIDTH.to_radians(), BEAM_WIDTH.to_radians());
+                let seen = measure::measure(&mut self.rng, &NoiseSpec::default(), beam, tip, Vector3::zeros(), position, velocity);
+                // Its IFF answers with its team - none: it doesn't answer, still unknown
+                self.contacts.paint(id, seen, frame_time, || {
+                    scene.get_node(id).and_then(|other| other.get_property::<Coalition>()).copied()
+                });
             }
         }
 
-        // Not found where the beam came round to: one pulse a sweep (a little after the beam
-        // passed, in case the plane's just a bit further round), then dropped.
-        let sweep = 360.0 / ANTENNA_SPEED;
-        for contact in self.contacts.values_mut() {
-            if contact.since_painted >= sweep * (contact.pulses + 1) as f32 + LOST_GRACE {
-                contact.pulses += 1;
-                contact.since_flash = 0.0;
-            }
-        }
-        self.contacts.retain(|_, contact| {
-            contact.pulses < LOST_PULSES || contact.since_flash < CONTACT_FADE
-        });
+        self.contacts.pulse(frame_time);
     }
 
     /// The array's center, and which way the antenna is turned - the unit, then the antenna's
@@ -267,17 +177,12 @@ impl Radar {
         let Some((tip, _)) = self.antenna_pose(node, scene) else {
             return;
         };
-        for contact in self.contacts.values() {
+        for (_, contact) in self.contacts.iter() {
             let opacity = 1.0 - contact.since_flash / CONTACT_FADE;
             if opacity <= 0.0 {
                 continue;
             }
-            let [r, g, b] = match &contact.state {
-                ContactState::Unidentified => [1.0, 1.0, 1.0],
-                ContactState::Identified(Coalition::Red) => [1.0, 0.2, 0.2],
-                ContactState::Identified(Coalition::Blue) => [0.25, 0.5, 1.0],
-                ContactState::Identified(Coalition::White) => [1.0, 0.9, 0.2],
-            };
+            let [r, g, b] = radar::identity_color(contact.identity);
             link_line(app, RADAR_GIZMOS, tip, contact.position, [r, g, b, opacity], 1.2);
         }
     }
@@ -540,23 +445,13 @@ fn antenna() -> Node {
 const ANTENNA_SPEED: f32 = 180.0;
 const BEAM_WIDTH: f32 = 3.0;
 const BEAM_HEIGHT: f32 = 55.0;
-const CONTACT_FADE: f32 = 1.0;
-const LOST_PULSES: u32 = 3;
-const LOST_GRACE: f32 = 0.25;
-/// Something the line of sight meets closer than this (m) to the contact is the contact's own surroundings - not
-/// what hides it.
-const LOS_MARGIN: f32 = 15.0;
-/// The gizmo channel the radars draw their beam and contacts in.
-pub const RADAR_GIZMOS: &str = "radar";
 /// How wide the beam's lines are (m) - in the same world-width line set as the SAM links (see sam::LINK_LINES).
 const BEAM_LINE_WIDTH: f32 = 2.0;
 
 impl Behavior for Radar {
     // Where each contact was last seen is a place in the world: it moves with the floating origin
     fn on_origin_shift(&mut self, _node: &mut Node, _scene: &mut SceneAccess, _app: &mut App, shift: Vector3<f32>) {
-        for contact in self.contacts.values_mut() {
-            contact.position += shift;
-        }
+        self.contacts.shift(shift);
     }
 
     fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App) {
@@ -566,13 +461,6 @@ impl Behavior for Radar {
             self.contacts.clear();
             return;
         }
-        if app
-            .input
-            .is_pressed(InputSource::key(pankarta_software::prelude::Key::SPACE))
-        {
-            self.contacts = HashMap::new();
-        }
-
         let step = (ANTENNA_SPEED * app.time.delta_time).to_radians();
         if let Some(antenna) = scene.child_mut(&node.id, "antenna") {
             if let Some(parent) = antenna.get_property_mut::<Parent>() {

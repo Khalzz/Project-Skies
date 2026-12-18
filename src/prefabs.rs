@@ -14,6 +14,7 @@ pub mod loadout;
 pub mod missile;
 pub mod ocean;
 pub mod plane;
+pub mod radar;
 pub mod stores;
 pub mod windsock;
 pub mod world;

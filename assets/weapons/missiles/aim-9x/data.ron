@@ -54,6 +54,11 @@
     // Chance (0..1) it ignores each flare that would pull it off - its
     // imaging seeker tells a flare's point of light from a jet's shape well.
     flare_resistance: 0.9,
+    // Fired at a target off past its seeker's view (a SAM launcher pointing the other way): it swings round
+    // onto it on its thrust vectoring for up to turnaround_time (s), at turnaround_rate_deg (deg/s), then homes
+    // normally. Past that without getting it in front, it loses it.
+    turnaround_time: 3.0,
+    turnaround_rate_deg: 150.0,
   ),
   // When it goes off: this close to the target (active laser proximity
   // fuze), armed after arm_delay, self-destructs after max_flight_time (s).

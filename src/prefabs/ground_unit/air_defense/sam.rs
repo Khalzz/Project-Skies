@@ -52,7 +52,7 @@ pub fn clear_links(app: &mut App) {
 
 /// One line of the air defense's debug views, in the gizmo channel `channel` (it draws only while that's on), `width`
 /// meters wide.
-pub(super) fn link_line(app: &mut App, channel: &str, from: Vector3<f32>, to: Vector3<f32>, color: [f32; 4], width: f32) {
+pub(crate) fn link_line(app: &mut App, channel: &str, from: Vector3<f32>, to: Vector3<f32>, color: [f32; 4], width: f32) {
     if !app.gizmos.is_enabled(channel) {
         return;
     }
@@ -164,8 +164,8 @@ impl Sam {
     fn pick_target(&self, scene: &SceneAccess, own: Vector3<f32>, team: Coalition) -> Option<(String, Vector3<f32>)> {
         self.links
             .iter()
-            .filter_map(|id| scene.get_node(id)?.get_behavior::<Radar>())
-            .flat_map(Radar::tracks)
+            .filter_map(|id| Some((id, scene.get_node(id)?.get_behavior::<Radar>()?)))
+            .flat_map(|(id, radar)| radar.tracks(id))
             .filter(|track| track.coalition.is_some_and(|coalition| coalition != team))
             .map(|track| (track.id, track.position))
             .min_by(|a, b| (a.1 - own).norm().total_cmp(&(b.1 - own).norm()))

@@ -55,6 +55,8 @@ enum DebugView {
     Paths,
     /// Radar beams, contacts, and the radar-SAM links and aiming.
     Radars,
+    /// The aircraft radars: the player's jet's scan, beam, contacts, notch, cursor and B-scope.
+    AircraftRadars,
 }
 
 impl DebugView {
@@ -63,7 +65,8 @@ impl DebugView {
             Self::Off => Self::Physics,
             Self::Physics => Self::Paths,
             Self::Paths => Self::Radars,
-            Self::Radars => Self::Off,
+            Self::Radars => Self::AircraftRadars,
+            Self::AircraftRadars => Self::Off,
         }
     }
 }
@@ -97,9 +100,15 @@ impl Play {
         app.add_line_set(HMD_LINES, false);
         // The radar-SAM links, as wide as the world they're in (see sam::LINK_LINES)
         app.add_line_set(LINK_LINES, false);
+        // The missiles' lines to their targets (see unit_indicator)
+        app.add_line_set(unit_indicator::MISSILE_LINES, false);
         app.add_text_set(HMD_TEXT, false);
         // F8's heat view, in screen pixels over the graded picture
         heat_view::register(app);
+        // F5's radars view: the jet radar's top-down picture (see radar::scope)
+        crate::prefabs::radar::scope::register(app);
+        // The cockpit screens' display slots (see avionics::mfd::present)
+        crate::prefabs::aircraft::avionics::mfd::present::register(app);
 
         // The sun: the light the world's lit by. The sky's sun disc and glow
         // are drawn where it shines from - turn this and they move with it.
@@ -217,66 +226,67 @@ impl Play {
         let mut battleground = Battleground::new();
 
         /*
-            A red air defense network on the far side of the island, away from the runway so the takeoff isn't
-            under fire: two search radars and a ring of SAMs round them, another further out - every SAM is
-            linked to every radar (see Sam::links). Each unit is put on the ground below its spot (a ray down
-            from above), or dropped from a little above the site's height if the ground isn't there to hit yet.
+            The island is split in two: blue holds the west, round Mataveri (the runway, the town), red the east.
+            Each side has an air defense network of its own - search radars and a ring of SAMs round them, every
+            SAM linked to every radar of its side (see Sam::links):
+            - red's on the far side of the island, away from the runway so the takeoff isn't under fire;
+            - blue's round the airport, south of the runway past the parking (the town is north of it).
+            Each unit is put on the ground below its spot (a ray down from above), or dropped from a little above
+            `height` if the ground isn't there to hit yet. One whose spot turns out to be the sea is left out.
         */
-        const NETWORK_CENTER: (f32, f32) = (8443.0, -2188.0);
-        const NETWORK_HEIGHT: f32 = 731.0;
-        let mut put = |dx: f32, dz: f32, unit: AirDefenseType| {
-            let (x, z) = (NETWORK_CENTER.0 + dx, NETWORK_CENTER.1 + dz);
-            // Facing outward from the network's center (the model's front is its -z) (the ground unit keeps this heading when it settles)
-            let rotation = Vector3::new(dx, 0.0, dz)
-                .try_normalize(1e-3)
-                .map_or_else(UnitQuaternion::identity, |out| UnitQuaternion::face_towards(&-out, &Vector3::y()));
-            let hit = app.physics.cast_ray(Vector3::new(x, NETWORK_HEIGHT + 1500.0, z), -Vector3::y(), 3000.0, None);
-            let y = hit.map_or(NETWORK_HEIGHT + 20.0, |hit| hit.point.y + 5.0);
-            battleground
-                .spawn(
-                    scene,
-                    app,
-                    BattleUnit::Ground { unit: GroundUnit::new(UnitType::AirDefense(unit)) },
-                    Transform3D { position: Vector3::new(x, y, z), rotation, ..Default::default() },
-                    Coalition::Red,
-                )
-                .unwrap();
-        };
-        put(0.0, 0.0, AirDefenseType::Radar(Radar::new(40_000.0, false)));
-        put(600.0, 350.0, AirDefenseType::Radar(Radar::new(40_000.0, false)));
-        // The inner ring of SAMs, then the outer
-        for (radius, count) in [(250.0_f32, 4), (700.0, 3)] {
-            for n in 0..count {
-                let angle = std::f32::consts::TAU * n as f32 / count as f32 + radius;
-                put(radius * angle.cos(), radius * angle.sin(), AirDefenseType::Sam(Sam::new(true, 10_000.0)));
+        let sea_level = Ocean::default().sea_level();
+        let mut network = |center: Vector3<f32>, height: f32, coalition: Coalition, units: &[(f32, f32, AirDefenseType)]| {
+            for (dx, dz, unit) in units {
+                let (x, z) = (center.x + dx, center.z + dz);
+                // Facing outward from the network's center (the model's front is its -z) (the ground unit keeps this heading when it settles)
+                let rotation = Vector3::new(*dx, 0.0, *dz)
+                    .try_normalize(1e-3)
+                    .map_or_else(UnitQuaternion::identity, |out| UnitQuaternion::face_towards(&-out, &Vector3::y()));
+                let hit = app.physics.cast_ray(Vector3::new(x, height + 1500.0, z), -Vector3::y(), 3000.0, None);
+                if hit.as_ref().is_some_and(|hit| hit.point.y < sea_level + 2.0) {
+                    eprintln!("{coalition:?} air defense: ({x:.0}, {z:.0}) is in the sea - left out");
+                    continue;
+                }
+                let y = hit.map_or(height + 20.0, |hit| hit.point.y + 5.0);
+                battleground
+                    .spawn(
+                        scene,
+                        app,
+                        BattleUnit::Ground { unit: GroundUnit::new(UnitType::AirDefense(unit.clone())) },
+                        Transform3D { position: Vector3::new(x, y, z), rotation, ..Default::default() },
+                        coalition,
+                    )
+                    .unwrap();
             }
-        }
-
-        battleground
-            .spawn(
-                scene,
-                app,
-                BattleUnit::Aircraft {
-                    unit: Aircraft::f16().equip(&f16_loadout),
-                },
-                // Parked on the taxiway right of the runway, on its gear
-                parked(PARKING[0]),
-                Coalition::Blue,
-            )
-            .unwrap();
-
-        battleground
-            .spawn(
-                scene,
-                app,
-                BattleUnit::Aircraft {
-                    unit: Aircraft::f16().equip(&f16_loadout),
-                },
-                // Parked on the taxiway right of the runway, on its gear
-                parked(PARKING[2]),
-                Coalition::Blue,
-            )
-            .unwrap();
+        };
+        // Two radars, and the SAMs in rings round them: (radius, how many) - each ring turned by its radius so
+        // the rings don't line up
+        let site = |radars: &[(f32, f32)], rings: &[(f32, usize)]| {
+            let mut units: Vec<(f32, f32, AirDefenseType)> = radars
+                .iter()
+                .map(|&(dx, dz)| (dx, dz, AirDefenseType::Radar(Radar::new(40_000.0, false))))
+                .collect();
+            for &(radius, count) in rings {
+                for n in 0..count {
+                    let angle = std::f32::consts::TAU * n as f32 / count as f32 + radius;
+                    units.push((radius * angle.cos(), radius * angle.sin(), AirDefenseType::Sam(Sam::new(true, 10_000.0))));
+                }
+            }
+            units
+        };
+        network(
+            Vector3::new(8443.0, 0.0, -2188.0),
+            731.0,
+            Coalition::Red,
+            &site(&[(0.0, 0.0), (600.0, 350.0)], &[(250.0, 4), (700.0, 3)]),
+        );
+        // Blue's: 600 m south of the runway's middle, its rings kept clear of the runway itself (158 m from the centreline)
+        network(
+            on_runway(1650.0, 600.0, 0.0),
+            110.0,
+            Coalition::Blue,
+            &site(&[(0.0, 0.0), (-400.0, 120.0)], &[(220.0, 4), (400.0, 3)]),
+        );
 
         let player = battleground
             .spawn(
@@ -291,8 +301,9 @@ impl Play {
             )
             .unwrap();
         /*
-            The bots, flying their routes round the island (terrain up to ~1 000 m): an F-16 and three MQ-9s,
-            each at its own height. F10 steps the camera through them, F5 draws their routes.
+            The bots, each side flying its routes over its own half of the island (terrain up to ~1 000 m) - blue
+            the west round the airport and the town, red the east round its air defense - each at its own height.
+            F10 steps the camera through them, F5 draws their routes.
         */
         let mut bot =
             |coalition: Coalition, aircraft: Aircraft, route: &[(f32, f32, f32)], speed: f32| {
@@ -324,24 +335,35 @@ impl Play {
                     .unwrap();
             };
 
-        // The F-16: a tour of the whole coast
+        // Blue, the west
+        // F-16 1: the west coast, round the airport and the town from outside
         bot(
-            Coalition::Red,
+            Coalition::Blue,
             Aircraft::f16().equip(&f16_loadout),
             &[
-                (-6000.0, 1300.0, 6500.0),
-                (2000.0, 1500.0, 5500.0),
-                (9000.0, 1500.0, 1000.0),
-                (7000.0, 1500.0, -6000.0),
-                (-2000.0, 1500.0, -6500.0),
-                (-10000.0, 1500.0, -2000.0),
-                (-12000.0, 1300.0, 3000.0),
+                (-4000.0, 1500.0, 6500.0),
+                (-12500.0, 1500.0, 5500.0),
+                (-13000.0, 1500.0, 500.0),
+                (-8000.0, 1500.0, -2500.0),
+                (-3000.0, 1600.0, 1000.0),
             ],
             220.0,
         );
-        // MQ-9 1: round the runway and the town
+        // F-16 2: tighter, over the airport, the other way round and higher
         bot(
-            Coalition::Red,
+            Coalition::Blue,
+            Aircraft::f16().equip(&f16_loadout),
+            &[
+                (-7000.0, 1900.0, 1500.0),
+                (-10500.0, 1900.0, 4000.0),
+                (-7000.0, 1900.0, 7000.0),
+                (-3500.0, 1900.0, 4000.0),
+            ],
+            200.0,
+        );
+        // MQ-9: round the runway and the town
+        bot(
+            Coalition::Blue,
             Aircraft::mq9(),
             &[
                 (-6000.0, 1200.0, 2000.0),
@@ -351,27 +373,43 @@ impl Play {
             ],
             90.0,
         );
-        // MQ-9 2: round the middle of the island
+
+        // Red, the east
+        // F-16: the east coast, round its half of the island
+        bot(
+            Coalition::Red,
+            Aircraft::f16().equip(&f16_loadout),
+            &[
+                (2000.0, 1500.0, 5500.0),
+                (9500.0, 1500.0, 1500.0),
+                (10500.0, 1500.0, -3500.0),
+                (7000.0, 1500.0, -6500.0),
+                (1000.0, 1500.0, -6000.0),
+                (500.0, 1800.0, 0.0),
+            ],
+            220.0,
+        );
+        // MQ-9 1: round its air defense
         bot(
             Coalition::Red,
             Aircraft::mq9(),
             &[
-                (3000.0, 1600.0, 0.0),
-                (0.0, 1600.0, 3000.0),
-                (-3000.0, 1600.0, 0.0),
-                (0.0, 1600.0, -3000.0),
+                (12000.0, 1500.0, -2200.0),
+                (8400.0, 1500.0, 1300.0),
+                (4900.0, 1500.0, -2200.0),
+                (8400.0, 1500.0, -5700.0),
             ],
             90.0,
         );
-        // MQ-9 3: round the east end
+        // MQ-9 2: the middle of the east half
         bot(
-            Coalition::Blue,
+            Coalition::Red,
             Aircraft::mq9(),
             &[
-                (9000.0, 1400.0, -1000.0),
-                (7000.0, 1400.0, 3000.0),
-                (3000.0, 1400.0, 1000.0),
-                (5000.0, 1400.0, -4000.0),
+                (6000.0, 1600.0, 0.0),
+                (3500.0, 1600.0, 3000.0),
+                (1000.0, 1600.0, 0.0),
+                (3500.0, 1600.0, -3000.0),
             ],
             90.0,
         );
@@ -487,6 +525,8 @@ impl SceneBehaviour for Play {
         let _timed = pankarta_software::core::tooling::profile::scope("play update");
         // The air defense's debug lines: its units put this frame's after this, in their own updates
         clear_links(app);
+        crate::prefabs::radar::scope::clear(app);
+        crate::prefabs::aircraft::avionics::mfd::present::clear(app);
         // Escape: the pause menu. While it's up the game stands still, and none of the keys below do anything
         pause_menu::update(scene, app);
         self.multitool.update(scene, app, &mut self.battleground);
@@ -625,6 +665,7 @@ fn set_level_debug(scene: &mut Scene, app: &mut App, view: DebugView) {
         (PHYSICS_GIZMOS, DebugView::Physics),
         ([PATHS_GIZMOS].as_slice(), DebugView::Paths),
         ([RADAR_GIZMOS, LINK_GIZMOS].as_slice(), DebugView::Radars),
+        ([crate::prefabs::radar::AIRCRAFT_RADAR_GIZMOS].as_slice(), DebugView::AircraftRadars),
     ] {
         for channel in channels {
             app.gizmos.set_enabled(channel, view == shown);
@@ -759,6 +800,7 @@ fn publish_airspace(scene: &mut Scene, app: &App) {
     let aircraft = heat_sources(scene, app);
     let sun = sun_direction(scene);
     Airspace::publish(scene, aircraft, sun);
+    publish_datalink(scene, app);
 }
 
 // The heat view from the camera: every aircraft, every flare burning, and the sun
@@ -824,6 +866,11 @@ fn heat_sources(scene: &Scene, app: &App) -> Vec<TargetTrack> {
                 return decoy.track(&node.id, transform.position);
             }
             let aircraft = node.get_behavior::<Aircraft>()?;
+            // Down on the ground or in the sea: a wreck, not in the air any more - no seeker or radar sees it as a
+            // target (it floats, still warm, still moving with the swell)
+            if aircraft.damage.down() {
+                return None;
+            }
             let velocity = app
                 .physics
                 .body(&node.id)
@@ -831,6 +878,44 @@ fn heat_sources(scene: &Scene, app: &App) -> Vec<TargetTrack> {
             Some(aircraft.target_track(&node.id, transform, velocity))
         })
         .collect()
+}
+
+// Each coalition's datalink this frame, on the airspace node: every live radar's tracks - the ground radars' and
+// every aircraft radar's - shared with the rest of its side (see radar::datalink)
+fn publish_datalink(scene: &mut Scene, app: &App) {
+    use crate::prefabs::missile::airspace::AIRSPACE;
+    use crate::prefabs::radar::datalink::{Datalink, Report, SourceKind};
+    // Every radar's contacts: the link takes each radar's only on its turn
+    let reports: Vec<Report> = scene
+        .content
+        .nodes
+        .iter()
+        .filter_map(|node| {
+            let coalition = *node.get_property::<Coalition>()?;
+            let source_position = node.get_property::<Transform3D>()?.position;
+            let (kind, tracks) = if let Some(radar) = node.get_behavior::<Radar>() {
+                (SourceKind::Ground, radar.tracks(&node.id))
+            } else {
+                let aircraft = node.get_behavior::<Aircraft>()?;
+                if aircraft.damage.wrecked() {
+                    return None;
+                }
+                (SourceKind::Air, aircraft.radar.as_ref()?.tracks(&node.id))
+            };
+            Some(Report { source: node.id.clone(), coalition, kind, source_position, tracks })
+        })
+        .collect();
+    let Some(airspace) = scene.content.nodes.get_mut(AIRSPACE) else { return };
+    if airspace.get_property::<Datalink>().is_none() {
+        airspace.set_property(Datalink::default());
+    }
+    if let Some(datalink) = airspace.get_property_mut::<Datalink>() {
+        // The link isn't a behavior: it follows the floating origin itself
+        if let Some(shift) = app.origin.last_shift() {
+            datalink.shift(shift);
+        }
+        datalink.update(app.time.delta_time, reports);
+    }
 }
 
 // The followed jet's HUD glass as the camera sees it, from the cockpit
@@ -931,7 +1016,23 @@ fn draw_hud(scene: &Scene, app: &mut App) -> Option<(String, Vector3<f32>)> {
         let flags = display::flags_of(hud, weapons.as_ref());
         display::draw(set, "hud", display::master_of(weapons.as_ref()), &flags, &frame).map(|(picture, _)| picture)
     });
-    let picture = from_file.unwrap_or_else(|| hud.symbology(&sensors, &area, resting_eye, weapons.as_ref(), gun.as_ref()));
+    let mut picture = from_file.unwrap_or_else(|| hud.symbology(&sensors, &area, resting_eye, weapons.as_ref(), gun.as_ref()));
+    // The radar's lock, in every mode - unless the seeker's own lock box is already up
+    let radar_lock = aircraft.radar.as_ref().and_then(|radar| radar.locked_position());
+    let seeker_locked = aircraft.avionics.weapons.fire_control.seeker_target.is_some();
+    if let Some(target) = radar_lock.filter(|_| !seeker_locked) {
+        hud::radar_lock_mark(&mut picture, &sensors, &area, target - transform.position);
+    }
+    // The HSD's mark, where the radar - else the datalink - has it
+    let mark = aircraft
+        .avionics
+        .mfds
+        .as_ref()
+        .and_then(|mfds| mfds.marked())
+        .and_then(|id| aircraft.radar.as_ref()?.track_position(id));
+    if let Some(target) = mark {
+        hud::mark_diamond(&mut picture, &sensors, &area, target - transform.position);
+    }
     let hud_view = hud::View {
         eye: eye.position,
         rotation: eye.rotation,
@@ -954,6 +1055,8 @@ fn draw_hud(scene: &Scene, app: &mut App) -> Option<(String, Vector3<f32>)> {
     let nose = transform.rotation * -Vector3::z();
     let locked = weapons_system.fire_control.seeker_target.is_some();
     let boresight = Hmd::boresight(weapons_system.seeker(), locked, nose, look);
+    // The seeker's lock - else the radar's, boxed the same
+    let radar_box = radar_lock.map(|target| hmd::Lock { direction: target - eye.position, boxed: true });
     let lock = weapons_system
         .fire_control
         .seeker_target
@@ -971,7 +1074,8 @@ fn draw_hud(scene: &Scene, app: &mut App) -> Option<(String, Vector3<f32>)> {
                 direction: target.position - eye.position,
                 boxed,
             })
-        });
+        })
+        .or(radar_box);
     let (width, height) = (
         app.window.pixel_size.width as f32,
         app.window.pixel_size.height as f32,
@@ -988,7 +1092,10 @@ fn draw_hud(scene: &Scene, app: &mut App) -> Option<(String, Vector3<f32>)> {
         let flags = display::Flags { fox2, ..display::flags_of(hud, weapons.as_ref()) };
         display::draw_hmd(set, "hmd", display::master_of(weapons.as_ref()), &flags, &frame).map(|(picture, _)| picture)
     });
-    let picture = from_file.unwrap_or_else(|| Hmd::symbology(&sensors, eye.rotation, half_view, boresight, lock, fox2, hmd::fixed_size(lens.fovy)));
+    let mut picture = from_file.unwrap_or_else(|| Hmd::symbology(&sensors, eye.rotation, half_view, boresight, lock, fox2, hmd::fixed_size(lens.fovy)));
+    if let Some(target) = mark {
+        hmd::mark_diamond(&mut picture, eye.rotation, half_view, target - eye.position, hmd::fixed_size(lens.fovy));
+    }
     hmd::draw(app, &picture, eye.position, eye.rotation, lens.fovy, alpha);
     // The Fox-2 mode: the helmet's line of sight is the seeker's
     boresight.map(|_| (jet.id.clone(), look))

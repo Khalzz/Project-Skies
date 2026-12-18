@@ -44,7 +44,8 @@ const READOUT_OUT: f32 = 11.0; // the speed's and altitude's boxes, either side
 const BEARING_UP: f32 = 7.0;
 const READOUT_BOX: (f32, f32) = (2.0, 0.6); // half width, half height
 const TEXT_SIZE: f32 = 0.9;
-const LOCK_HALF: f32 = 1.2;
+const LOCK_HALF: f32 = 0.6; // the lock box's half side (deg)
+const MARK_DIAMOND_HALF: f32 = 0.6; // the HSD's mark's diamond, half its width (deg)
 const DIAMOND_HALF: f32 = 0.6;
 const ARROW_OUT: f32 = 4.0;
 const ARROW_LENGTH: f32 = 1.6;
@@ -248,6 +249,16 @@ pub(in crate::prefabs::aircraft::avionics) fn lock_mark(picture: &mut Symbology,
             picture.path(&[tip, base + across * half_width, base - across * half_width, tip]);
         }
     }
+}
+
+// The HSD's mark (a datalink mark, nothing to shoot at) on the helmet: a diamond on it, `direction` (from the eye,
+// in the world), while it's in view - nothing off it, so it's never taken for the lock's arrow
+pub fn mark_diamond(picture: &mut Symbology, head: UnitQuaternion<f32>, half_view: Vector2<f32>, direction: Vector3<f32>, size: f32) {
+    let seen = head.inverse() * direction;
+    let Some(center) = on_hud(seen).filter(|point| point.x.abs() <= half_view.x && point.y.abs() <= half_view.y) else { return };
+    let half = deg(MARK_DIAMOND_HALF) * size;
+    let (across, up) = (Vector2::new(half, 0.0), Vector2::new(0.0, half));
+    picture.path(&[center + up, center + across, center - up, center - across, center + up]);
 }
 
 // How far `point` is outside the convex `area` (degrees, about - negative inside), both on a tangent plane

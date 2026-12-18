@@ -13,6 +13,7 @@ use crate::prefabs::aircraft::avionics::display::{glass, DisplaySet, MountSpec};
 use crate::prefabs::aircraft::avionics::hmd::Hmd;
 use crate::prefabs::aircraft::avionics::hud::Hud;
 use crate::prefabs::aircraft::avionics::weapons::Weapons;
+use crate::prefabs::aircraft::avionics::mfd::Mfds;
 use crate::prefabs::aircraft::flight_controls::controls::gear::GearLever;
 use pankarta_software::prelude::Model;
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
@@ -29,6 +30,8 @@ pub struct Avionics {
     pub ar_nws: ArNws,
     pub gear_handle: GearHandle,
     pub weapons: Weapons,
+    // The multifunction displays (mfd/), from the plane's mfd.ron - none: it has no screens
+    pub mfds: Option<Mfds>,
 }
 
 impl Avionics {
@@ -42,6 +45,7 @@ impl Avionics {
             ar_nws: ArNws::default(),
             gear_handle: GearHandle::new(GearLever::Down),
             weapons: Weapons::new(),
+            mfds: None,
         }
     }
 
@@ -49,9 +53,11 @@ impl Avionics {
         With the displays the plane's `hud.ron` defines. One that doesn't load or check leaves the plane without
         them, and says why. The HUD's glass is the mesh on the node its display names, in `model` (inside the assets
         folder) at `scale`; without one (or a model that doesn't have it) the glass stays as the preset measured it.
+        Its screens too, from its `mfd.ron` (see mfd/), their glass found in the same model.
     */
     pub fn with_displays(mut self, plane: &str, model: &str, scale: f32) -> Avionics {
         self.displays = DisplaySet::load(plane).map_err(|error| eprintln!("{error}")).ok();
+        self.mfds = Mfds::load(plane, model);
         let node = self.displays.as_ref().and_then(|set| match &set.displays.get("hud")?.mount {
             MountSpec::Glass { node, .. } => node.clone(),
             _ => None,

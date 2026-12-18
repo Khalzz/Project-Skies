@@ -21,7 +21,8 @@ use crate::prefabs::ground_unit::GroundUnit;
 use crate::prefabs::kill_feed::{self, Report};
 use crate::ext::emitters::{Emitter as GameEmitter, ParticleEmitters};
 use crate::prefabs::aircraft::avionics::fire_control::{Contact, OwnShip};
-use crate::prefabs::aircraft::avionics::weapons::{MasterMode, WeaponInput};
+use crate::prefabs::aircraft::avionics::tms::TmsInput;
+use crate::prefabs::aircraft::avionics::weapons::{MarkCommand, MasterMode, RadarCommand, WeaponInput};
 use crate::prefabs::loadout::{Loadout, LoadoutSetup};
 use crate::prefabs::missile::{self, fuze::{self, FuzeCollider}, heat, TargetTrack};
 use crate::prefabs::stores::dropped::dropped;
@@ -30,7 +31,12 @@ use crate::prefabs::aircraft::vapor::Vapor;
 use crate::prefabs::aircraft::water::Water;
 use crate::prefabs::world::atmosphere::Atmosphere;
 use crate::prefabs::camera::camera_view::{CameraKind, Cameras};
-use crate::scenes::play::battleground::battleground::Player;
+use crate::scenes::play::battleground::battleground::{Coalition, Player};
+use crate::ext::input::InputExt;
+use crate::prefabs::missile::airspace::{Airspace, AIRSPACE};
+use crate::prefabs::aircraft::avionics::mfd::pages::{PageInputs, Station};
+use crate::prefabs::radar::{self, airborne::{Candidate, MountPose, RadarInput, RADAR_NODE}, datalink::{Datalink, LinkTrack}, AircraftRadar};
+use pankarta_software::scene_manager::node::properties::Parent;
 
 /*
     An aircraft its the main playable vehicle, mostly made for flying, it contains multiple systems
@@ -66,6 +72,7 @@ pub struct Aircraft {
     pub flight_controls: FlightControls,
     pub cameras: Cameras,
     pub sensors: Sensors,
+    pub radar: Option<AircraftRadar>, // its fire control radar, from the plane's radar.ron - none: it has none
     pub damage: Damage,
     // For the kill feed: hits since the last frame (by, part, hit points, part gone), the last weapon to hit it,
     // and whether it's been told it's down
@@ -127,6 +134,11 @@ impl Aircraft {
             .fold(node, |node, store| node.with_child(store))
             .with_property(loadout);
         let node = self.gun_emitters(node);
+        // The radar's antenna, where its radar.ron mounts it: a child, so it can be seen and moved in the editor
+        let node = match &self.radar {
+            Some(radar) => node.with_child(radar.mount_node()),
+            None => node,
+        };
         self.vapor
             .attach(node, &self.airframe.surfaces, app)
             .with_behavior(self)
@@ -138,6 +150,87 @@ const GUN_TRACERS: &str = "gun-tracers";
 const GUN_FLASH: &str = "gun-flash";
 
 impl Aircraft {
+    // The radar's frame: the pilot's switches (`piloted`: the player flying it), the beam swept over the airspace, and
+    // F5's aircraft radars view for the player's jet. A wreck's radar is off
+    fn run_radar(&mut self, node: &Node, scene: &SceneAccess, app: &mut App, piloted: bool) {
+        let wrecked = self.damage.wrecked();
+        let debug = self.debug && node.get_property::<Player>().is_some();
+        let Some(radar) = self.radar.as_mut() else { return };
+        if wrecked {
+            radar.clear();
+            return;
+        }
+        let Some(mount) = radar_mount(node, scene, app, radar) else { return };
+        let delta_time = app.time.delta_time;
+        if piloted {
+            let input = &app.input;
+            // Keys move the scan up or down at full rate, an axis bound to them as far as it's pushed
+            let elevation = input.action_axis("radar_elevation_down", "radar_elevation_up");
+            // The cursor: keys push it all the way, an axis bound to the same actions as far as it's pushed
+            let mut cursor = (
+                input.action_axis("radar_cursor_left", "radar_cursor_right"),
+                input.action_axis("radar_cursor_down", "radar_cursor_up"),
+            );
+            // The HSD worked: the cursor keys are its cursor's, the radar's stays put
+            if let Some(mfds) = self.avionics.mfds.as_mut().filter(|mfds| mfds.hsd_worked()) {
+                mfds.move_cursor(cursor, delta_time);
+                cursor = (0.0, 0.0);
+            }
+            radar.control(
+                RadarInput {
+                    next_scan: input.is_action_just_pressed("radar_scan"),
+                    next_range: input.is_action_just_pressed("radar_range"),
+                    elevation,
+                    elevation_lever: input.absolute_value("radar_elevation_axis"),
+                    cursor,
+                },
+                delta_time,
+            );
+        }
+        // Everything flying (not the flares): the airspace this frame
+        let candidates: Vec<Candidate> = scene
+            .get_node(AIRSPACE)
+            .and_then(|airspace| airspace.get_property::<Airspace>())
+            .map(|airspace| {
+                airspace
+                    .aircraft
+                    .iter()
+                    .filter(|track| !track.decoy)
+                    .map(|track| Candidate { id: track.name.clone(), position: track.position, velocity: track.velocity })
+                    .collect()
+            })
+            .unwrap_or_default();
+        // The datalink: what the rest of its coalition's radars hold - not its own reports, nor itself
+        let coalition = node.get_property::<Coalition>().copied();
+        let link: Vec<LinkTrack> = match (coalition, scene.get_node(AIRSPACE).and_then(|airspace| airspace.get_property::<Datalink>())) {
+            (Some(coalition), Some(datalink)) => datalink
+                .tracks(coalition)
+                .iter()
+                .filter(|known| known.track.source != node.id && known.track.id != node.id)
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        };
+        radar.set_link(link);
+        let sea_level = Atmosphere::from_world(scene.get_node("world"), &app.origin).sea_level;
+        let physics = &app.physics;
+        radar.scan(
+            mount,
+            &node.id,
+            &candidates,
+            sea_level,
+            delta_time,
+            |candidate| !radar::line_of_sight(physics, mount.position, candidate.position, &node.id, &candidate.id),
+            |id| scene.get_node(id).and_then(|other| other.get_property::<Coalition>()).copied(),
+        );
+        if debug && app.gizmos.is_enabled(radar::AIRCRAFT_RADAR_GIZMOS) {
+            radar.draw(app, mount);
+            if let Some(picture) = radar.picture() {
+                radar::scope::draw(app, &picture);
+            }
+        }
+    }
+
     // Flown by `autopilot` whenever the player isn't in it
     pub fn autopilot(mut self, autopilot: Autopilot) -> Aircraft {
         self.autopilot = Some(autopilot);
@@ -428,12 +521,36 @@ impl Aircraft {
     }
 
     // The body's mass: empty, plus the fuel left in the tanks, the rounds and cartridges, and what hangs on it
+    /*
+        The body's mass: empty, plus the fuel left in the tanks, the rounds and cartridges, and what hangs on it -
+        less the torn-off surfaces' structure (Airframe::lost_structure). A surface gone takes its mass and its
+        share of the inertia with it, and moves the centre of mass away from where it was: a wing lost on one side
+        leaves the jet lopsided.
+    */
     pub(crate) fn mass_properties(&self, loadout: Option<&Loadout>) -> MassProperties {
-        let base = self.airframe.mass.empty + self.powerplant.fuel.kg + self.armament.mass();
+        let design_center = self.airframe.mass.center_of_mass;
+        let lost = self.airframe.lost_structure();
+        let lost_mass: f32 = lost.iter().map(|(kg, _)| kg).sum();
+        let lost_moment: Vector3<f32> = lost.iter().map(|(kg, at)| at * *kg).sum();
+        let base = (self.airframe.mass.empty + self.powerplant.fuel.kg + self.armament.mass() - lost_mass).max(1.0);
+        // Where what's left of it balances, without the stores
+        let base_center = (design_center * (base + lost_mass) - lost_moment) / base;
         let (hung, moment) = loadout.map_or((0.0, Vector3::zeros()), |loadout| (loadout.mass(), loadout.moment()));
         let mass = base + hung;
-        let center_of_mass = (self.airframe.mass.center_of_mass * base + moment) / mass.max(1.0);
-        MassProperties::new(center_of_mass.into(), mass, self.airframe.mass.inertia)
+        let center_of_mass = (base_center * base + moment) / mass.max(1.0);
+        // About each axis, how far off it `offset` is, squared (the parallel axis theorem's distance)
+        let off_axis = |offset: Vector3<f32>| {
+            Vector3::new(offset.y.powi(2) + offset.z.powi(2), offset.x.powi(2) + offset.z.powi(2), offset.x.powi(2) + offset.y.powi(2))
+        };
+        // The lost surfaces' inertia out (as masses at their middles), then moved onto the new balance point
+        let design = self.airframe.mass.inertia;
+        let mut inertia = design;
+        for (kg, at) in &lost {
+            inertia -= off_axis(at - design_center) * *kg;
+        }
+        inertia -= off_axis(base_center - design_center) * base;
+        let inertia = inertia.zip_map(&design, |left, whole| left.max(whole * 0.2));
+        MassProperties::new(center_of_mass.into(), mass, inertia)
     }
 
     /*
@@ -490,11 +607,18 @@ impl Aircraft {
             air_to_air: app.input.is_action_just_pressed("master_mode_aa"),
             air_to_ground: app.input.is_action_just_pressed("master_mode_ag"),
             next_weapon: app.input.is_action_just_pressed("next_weapon"),
-            lock_held: app.input.is_action_pressed("toggle_lock"),
-            unlock: app.input.is_action_just_pressed("lock_release"),
+            tms: TmsInput {
+                up: app.input.is_action_pressed("tms_up"),
+                down: app.input.is_action_pressed("tms_down"),
+                left: app.input.is_action_pressed("tms_left"),
+                right: app.input.is_action_pressed("tms_right"),
+            },
             fire_held: app.input.is_action_pressed("fire_weapon") && airborne,
             bvr: app.input.is_action_just_pressed("aa_bvr"),
             dogfight: app.input.is_action_just_pressed("aa_dogfight"),
+            radar_designated: self.radar.as_ref().is_some_and(|radar| radar.designated().is_some()),
+            radar_locked: self.radar.as_ref().is_some_and(|radar| radar.locked().is_some()),
+            hsd_worked: self.avionics.mfds.as_ref().is_some_and(|mfds| mfds.hsd_worked()),
         };
         // The gun: its rounds out of the muzzle along the nose, flying on their own from there (see prefabs::bullets).
         // Armed in A-A or A-G only (NAV is safe), and only in the air
@@ -547,6 +671,27 @@ impl Aircraft {
             .collect();
         let Some(loadout) = node.get_property_mut::<Loadout>() else { return };
         let launch = self.avionics.weapons.update(input, &own, &contacts, loadout, self.armament.gun.is_some(), true, app.time.delta_time);
+        // The TMS on the radar: its lock taken or let go
+        if let (Some(radar), Some(command)) = (self.radar.as_mut(), self.avionics.weapons.radar_command) {
+            match command {
+                RadarCommand::Lock => {
+                    radar.lock();
+                }
+                RadarCommand::Unlock => radar.unlock(),
+            }
+        }
+        // The TMS on the HSD: its mark on the track under its cursor, or let go
+        if let Some(mfds) = self.avionics.mfds.as_mut() {
+            match self.avionics.weapons.mark_command {
+                Some(MarkCommand::Mark) => {
+                    if let Some(picture) = self.radar.as_ref().and_then(|radar| radar.picture()) {
+                        mfds.mark(&picture);
+                    }
+                }
+                Some(MarkCommand::Unmark) => mfds.unmark(),
+                None => {}
+            }
+        }
 
         let mut released = Vec::new();
         if let Some(launch) = launch.filter(|launch| can_drop || launch.store.category == StoreCategory::Missile) {
@@ -717,6 +862,21 @@ const CHOCK_LENGTH: f32 = 0.22; // m, along the tyre's rolling
 const CHOCK_WIDTH: f32 = 0.4; // m, across, wider than the tyre
 
 // The blocks, `transform` the jet's where they were put
+// Where the radar's antenna is in the world: its child node (moved in the editor), else where its radar.ron mounts it
+fn radar_mount(node: &Node, scene: &SceneAccess, app: &App, radar: &AircraftRadar) -> Option<MountPose> {
+    let transform = node.get_property::<Transform3D>()?;
+    let (position, rotation) = scene
+        .child(&node.id, RADAR_NODE)
+        .and_then(|child| child.get_property::<Parent>())
+        .map(|parent| (parent.local.position, parent.local.rotation))
+        .unwrap_or_else(|| radar.spec.mount_local());
+    Some(MountPose {
+        position: transform.position + transform.rotation * position,
+        rotation: transform.rotation * rotation,
+        velocity: app.physics.body(&node.id).map_or(Vector3::zeros(), |body| *body.linvel()),
+    })
+}
+
 fn chocks(id: &str, transform: Transform3D, wheels: &[(Vector3<f32>, f32)]) -> Node {
     use crate::prefabs::aircraft::airframe::landing_gear::landing_gear::CHOCK_HEIGHT;
     let mut model = Model::new().material(Material::standard().color(Color::Rgb(205, 170, 35)));
@@ -749,6 +909,9 @@ impl Behavior for Aircraft {
     // The engine moves the node and its body; the world positions kept here have to follow
     fn on_origin_shift(&mut self, _node: &mut Node, _scene: &mut SceneAccess, _app: &mut App, shift: Vector3<f32>) {
         self.airframe.landing_gear.shift(shift);
+        if let Some(radar) = self.radar.as_mut() {
+            radar.shift(shift);
+        }
         if let Some(autopilot) = self.autopilot.as_mut() {
             autopilot.shift(shift);
         }
@@ -771,6 +934,10 @@ impl Behavior for Aircraft {
             if app.input.is_action_just_pressed("toggle_hmd") {
                 self.avionics.hmd.enabled = !self.avionics.hmd.enabled;
             }
+            // The screens' pages
+            if let Some(mfds) = self.avionics.mfds.as_mut() {
+                mfds.read_input(&app.input);
+            }
             self.fight(node, scene, app);
         } else {
             // Not flown by the player (or paused, or wrecked): the trigger's let go
@@ -782,6 +949,8 @@ impl Behavior for Aircraft {
                 self.defend(node, scene, app);
             }
         }
+        let piloted = flown && node.get_property::<Player>().is_some();
+        self.run_radar(node, scene, app, piloted);
         self.light_gun(node);
         Aircraft::hide_plumes(node, scene);
         self.show_chocks(node, scene);
@@ -793,11 +962,34 @@ impl Behavior for Aircraft {
         self.show_damage(node, scene);
 
         let player = node.get_property::<Player>().is_some();
+        let coalition = node.get_property::<Coalition>().copied();
+        // The stations, for the weapons page: the player's only (nobody sees an AI's screens)
+        let stations: Vec<Station> = match node.get_property::<Loadout>().filter(|_| player) {
+            Some(loadout) => {
+                let selected = self.avionics.weapons.selected.as_deref();
+                loadout
+                    .hardpoints
+                    .iter()
+                    .map(|hardpoint| Station {
+                        name: hardpoint.name.clone(),
+                        store: hardpoint.store.as_ref().map(|store| store.label.clone()),
+                        selected: hardpoint.store.as_ref().is_some_and(|store| Some(store.id.as_str()) == selected),
+                    })
+                    .collect()
+            }
+            None => Vec::new(),
+        };
         if let Some(model) = node.get_property_mut::<Model>() {
             self.airframe.landing_gear.place_wheels(model, self.model_scale);
             self.airframe.place_surfaces(model);
             self.powerplant.place_flames(model, app.time.delta_time);
             self.avionics.place(model, player);
+            // The cockpit's screens, on the player's jet: what its radar sees, and the rest
+            if let Some(mfds) = self.avionics.mfds.as_mut() {
+                let picture = if player { self.radar.as_ref().and_then(|radar| radar.picture()) } else { None };
+                let inputs = PageInputs { radar: picture.as_ref(), coalition, stations: &stations, ..Default::default() };
+                mfds.show(app, model, &inputs, player);
+            }
         }
 
         if !self.debug {
@@ -879,18 +1071,42 @@ impl Behavior for Aircraft {
         self.powerplant
             .set_lever(EngineRole::Main, commands.throttle);
 
-        self.airframe.step(&node.id, &mut app.physics, &atmosphere, dt);
+        self.airframe.step(&node.id, &mut app.physics, &atmosphere, self.damage.fate == Fate::Destroyed, dt);
         self.powerplant.step(&node.id, &mut app.physics, dt);
         self.store_drag(node, &atmosphere, app);
 
         // Lighter by the fuel burned (once a whole kilogram of it has gone) and by what's been fired or dropped
         let fuel_changed = self.powerplant.fuel.take_report().is_some();
         let stores_changed = node.get_property_mut::<Loadout>().is_some_and(|loadout| loadout.take_changed());
-        if fuel_changed || stores_changed {
+        let surfaces_changed = self.damage.take_torn_changed();
+        if fuel_changed || stores_changed || surfaces_changed {
             let mass = self.mass_properties(node.get_property::<Loadout>());
             if let Some(body) = app.physics.body_mut(&node.id) {
                 body.set_additional_mass_properties(mass, true);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_torn_off_wing_takes_its_mass_and_leaves_it_lopsided() {
+        let mut jet = Aircraft::f16();
+        let whole = jet.mass_properties(None);
+        // The outermost surface on the left (-X) side: a wing
+        let index = (0..jet.airframe.surfaces.len())
+            .min_by(|&a, &b| {
+                let x = |i: usize| jet.airframe.surfaces[i].on_aircraft(jet.airframe.surfaces[i].body.planform.middle()).x;
+                x(a).total_cmp(&x(b))
+            })
+            .unwrap();
+        jet.airframe.surfaces[index].integrity.hp = 0.0;
+        let torn = jet.mass_properties(None);
+        assert!(torn.mass() < whole.mass(), "lighter");
+        assert!(torn.local_com.x > whole.local_com.x + 0.01, "balanced over to the right: {:?}", torn.local_com);
+        assert!(torn.principal_inertia().z < whole.principal_inertia().z, "less to roll");
     }
 }

@@ -60,7 +60,7 @@ const LISTENING_LEVER_LABEL: &str = "Push the lever toward more...";
 
 /// Actions read as a position, not pressed/not (see `input::absolute_value`)
 /// - an axis bound to one becomes a lever: its whole travel, end to end.
-const LEVER_ACTIONS: [&str; 2] = ["throttle_axis", "zoom_axis"];
+const LEVER_ACTIONS: [&str; 3] = ["throttle_axis", "zoom_axis", "radar_elevation_axis"];
 
 struct RebindModalState {
     // Which action this modal is currently capturing a binding for - None means

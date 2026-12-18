@@ -110,6 +110,7 @@ pub struct Damage {
     engine_bay: Bay,
     pub fate: Fate,
     torn: Vec<bool>, // each surface's tearing off already told
+    torn_changed: bool, // a surface's been torn off since the mass was last worked out
     engine_burning: bool,
     events: Vec<Event>,
     pub last_hit_by: Option<String>,
@@ -126,11 +127,18 @@ impl Damage {
             engine_bay,
             fate: Fate::Flying,
             torn: vec![],
+            torn_changed: false,
             engine_burning: false,
             events: vec![],
             last_hit_by: None,
             jammed_roll,
         }
+    }
+
+    // Into the ground or the sea: a wreck lying there, nothing a radar tracks or a missile goes after (one broken
+    // up in the air is still falling - still a hot, moving thing in the sky)
+    pub fn down(&self) -> bool {
+        matches!(self.fate, Fate::Crashed { .. })
     }
 
     // Broken up or crashed: nobody's flying it any more
@@ -276,12 +284,18 @@ impl Damage {
         }
     }
 
+    // Whether a surface's been torn off since this was last asked - the body's mass has to be worked out again
+    pub fn take_torn_changed(&mut self) -> bool {
+        std::mem::take(&mut self.torn_changed)
+    }
+
     // Each part that's just run out of hit points, told once
     fn check(&mut self, surfaces: &[Surface]) {
         self.torn.resize(surfaces.len(), false);
         for (index, surface) in surfaces.iter().enumerate() {
             if surface.integrity.destroyed() && !self.torn[index] {
                 self.torn[index] = true;
+                self.torn_changed = true;
                 self.events.push(Event::TornOff(index));
             }
         }

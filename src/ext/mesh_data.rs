@@ -112,3 +112,82 @@ pub fn load_trimesh_geometry(path: &str) -> anyhow::Result<(Vec<Vector3<f32>>, V
     Ok((vertices, indices))
 }
 
+
+/// A part of an object in a model file (see `part_with_material`): what the
+/// engine calls it, and its vertices - each where the model places it, and
+/// its texture coordinates.
+pub struct Part {
+    pub key: String,
+    pub vertices: Vec<(Vector3<f32>, [f32; 2])>,
+}
+
+/// The part of the object `node_name` in the model file at `path` drawn with
+/// the glTF material `material`, as the engine names it: the object's name
+/// for its first primitive, `<name>#prim<n>` for a later one (see the
+/// engine's Model::set_part_material) - an MFD object's glass among its
+/// bezel and buttons, say. Blender's copies of a material ("Screen.005")
+/// count as it, when no part has it by its own name.
+pub fn part_with_material(path: &Path, node_name: &str, material: &str) -> anyhow::Result<Part> {
+    let data = std::fs::read(path)?;
+    let gltf = Gltf::from_slice(&data)?;
+    let buffer_data = gltf.buffers().map(|buffer| match buffer.source() {
+        gltf::buffer::Source::Bin => Ok(gltf.blob.clone().unwrap_or_default()),
+        gltf::buffer::Source::Uri(uri) => Ok(std::fs::read(path.parent().unwrap_or(Path::new("")).join(uri))?),
+    }).collect::<anyhow::Result<Vec<Vec<u8>>>>()?;
+
+    // The object, and how the model places it (its parents' transforms and its own)
+    fn find<'a>(node: gltf::Node<'a>, name: &str, parent: Option<(Vector3<f32>, UnitQuaternion<f32>, Vector3<f32>)>) -> Option<(gltf::Node<'a>, (Vector3<f32>, UnitQuaternion<f32>, Vector3<f32>))> {
+        let placed = compose(parent, &node);
+        if node.name() == Some(name) {
+            return Some((node, placed));
+        }
+        node.children().find_map(|child| find(child, name, Some(placed)))
+    }
+    let (node, (translation, rotation, scale)) = gltf
+        .scenes()
+        .flat_map(|scene| scene.nodes())
+        .find_map(|node| find(node, node_name, None))
+        .ok_or_else(|| anyhow::anyhow!("{} has no object named '{node_name}'", path.display()))?;
+    let mesh = node.mesh().ok_or_else(|| anyhow::anyhow!("{}'s '{node_name}' has no mesh", path.display()))?;
+
+    // Blender names a copied material "Screen.005": that's "Screen" too, if no part is "Screen" itself
+    let blender_copy = |name: &str| {
+        name.rsplit_once('.')
+            .is_some_and(|(base, number)| base == material && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let names: Vec<Option<&str>> = mesh.primitives().map(|primitive| primitive.material().name()).collect();
+    let index = names
+        .iter()
+        .position(|name| *name == Some(material))
+        .or_else(|| names.iter().position(|name| name.is_some_and(blender_copy)))
+        .ok_or_else(|| anyhow::anyhow!("{}'s '{node_name}' has no part drawn with the material '{material}'", path.display()))?;
+
+    let primitive = mesh.primitives().nth(index).expect("found above");
+    let reader = primitive.reader(|buffer| Some(&buffer_data[buffer.index()]));
+    let positions: Vec<Vector3<f32>> = reader
+        .read_positions()
+        .map(|points| points.map(|point| translation + rotation * scale.component_mul(&Vector3::from(point))).collect())
+        .unwrap_or_default();
+    let uvs: Vec<[f32; 2]> = reader.read_tex_coords(0).map(|uvs| uvs.into_f32().collect()).unwrap_or_default();
+    Ok(Part {
+        key: if index == 0 { node_name.to_owned() } else { format!("{node_name}#prim{index}") },
+        vertices: positions.into_iter().zip(uvs).collect(),
+    })
+}
+
+#[cfg(test)]
+mod part_tests {
+    use super::*;
+
+    #[test]
+    fn the_f16s_left_mfd_glass_is_the_objects_21st_part() {
+        let path = Path::new("assets/planes/f16/model/f16.glb");
+        let glass = part_with_material(path, "mfd-l", "Screen").unwrap();
+        assert_eq!(glass.key, "mfd-l#prim20");
+        assert_eq!(glass.vertices.len(), 4, "a quad, with its texture coordinates");
+        // Its "Screen.005", Blender's copy
+        assert_eq!(part_with_material(path, "mfd-r", "Screen").unwrap().key, "mfd-r#prim20");
+        assert!(part_with_material(path, "mfd-l", "Velvet").is_err());
+        assert!(part_with_material(path, "mfd-x", "Screen").is_err());
+    }
+}
