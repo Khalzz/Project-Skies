@@ -224,13 +224,7 @@ pub(crate) fn settings_ui(
                         .active(false),
                 )
                 .set_child("Video", video_settings(app).active(false))
-                .set_child(
-                    "Audio",
-                    label("Audio Settings")
-                        .set_font_size(26.0)
-                        .set_text_color(Color::WHITE)
-                        .active(false),
-                )
+                .set_child("Audio", audio_settings(app).active(false))
                 .set_child("Head Tracking", head_tracking_settings(app).active(false))
                 .active(false),
         )
@@ -239,6 +233,48 @@ pub(crate) fn settings_ui(
 
 /// Where the Video page's cards are, under "Settings/Content".
 const VIDEO_CARDS: &str = "Video/Cards";
+
+/// Where the Audio page's cards are, under "Settings/Content".
+const AUDIO_CARDS: &str = "Audio/Cards";
+
+/// The Audio tab: the volumes - the whole game's (master), and the cockpit's
+/// own sounds under it (the RWR's tones).
+fn audio_settings(app: &mut App) -> UiNode {
+    let tab = format!("{AUDIO_CARDS}/Volume");
+    let volume = |app: &mut App, key: &str, name: &str, read: fn(&GameSettings) -> f32, write: fn(&mut GameSettings, f32)| {
+        settings_slider_row(app, &tab, key, name, SliderRange { min: 0.0, max: 1.0, step: 0.01, format: percent_text }, read, write)
+    };
+    let master = volume(app, "Master", "Master volume", |settings| settings.master_volume, |settings, value| {
+        settings.master_volume = value
+    });
+    let cockpit = volume(app, "Cockpit", "Cockpit (RWR tones)", |settings| settings.cockpit_volume, |settings, value| {
+        settings.cockpit_volume = value
+    });
+    let card = settings_card("Volume", None).set_child("Master", master).set_child("Cockpit", cockpit);
+
+    UiNode::container()
+        .set_orientation(Orientation::Vertical)
+        .set_background_color(Color::TRANSPARENT)
+        .set_size(SizeValue::Grow, SizeValue::Grow)
+        .set_gap(20.0)
+        .set_child(
+            "Title",
+            label("Audio")
+                .set_font_size(26.0)
+                .set_text_color(Color::WHITE),
+        )
+        .set_child(
+            "Cards",
+            UiNode::container()
+                .set_orientation(Orientation::Vertical)
+                .set_background_color(Color::TRANSPARENT)
+                .set_size(SizeValue::Grow, SizeValue::Grow)
+                .set_padding([0.0, 0.0, 0.0, 16.0])
+                .set_gap(14.0)
+                .set_scrollable(true)
+                .set_child("Volume", card),
+        )
+}
 
 /// The Video tab: a scrolling page of cards, like the Controller page's -
 /// the camera, the display, then the graphics (shadows, water), whose every
@@ -971,6 +1007,9 @@ pub(crate) fn update_settings_sliders(ui: &mut impl GameUi, app: &mut App) {
                 let value = range.value_at(fraction);
                 set_slider(slider_node, range.fraction(value));
                 write(&mut GAME_SETTINGS.lock().unwrap(), value);
+                // The master volume is the engine's: pushed now (cheap - the rest of a drag's settings are read
+                // where they're used)
+                crate::game_settings::apply_audio(app);
                 if let Some(readout) = ui
                     .ui_node(&format!("{}/Value", active.row_path))
                     .and_then(|n| n.as_label_mut())
@@ -1476,8 +1515,8 @@ fn levels() -> Vec<LevelInfo> {
 }
 
 /// Selects `id` as the current level: stages it for the "Play" button (see
-/// `SELECTED_LEVEL`, which `play_old::PlayOld::new` reads back once the
-/// chosen scene actually opens - see its own doc comment for why this static
+/// `SELECTED_LEVEL`, which the Play button reads back to open the chosen
+/// scene - see its own doc comment for why this static
 /// exists at all), fills in Content's name/description text, and updates
 /// every sidebar button's persistent selected-highlight with a direct style
 /// write, because it needs to stay showing regardless of hover/press state.

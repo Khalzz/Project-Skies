@@ -6,7 +6,7 @@ use pankarta_software::core::graphics_backend::GraphicsBackend;
 use pankarta_software::environment::sky::SkyboxFaces;
 use pankarta_software::core::window::WindowMode;
 
-use scenes::{follow_test, main_menu, play, play_old};
+use scenes::{follow_test, main_menu, play};
 
 pub mod camera;
 /// What the game needs that the engine doesn't have - kept game-side (see
@@ -107,8 +107,6 @@ async fn main() {
     app.scene_manager.create_scene("main_menu", |scene, app| {
         main_menu::scene::MainMenu::new(scene, app, Sky::Procedural { sun: true })
     });
-    app.scene_manager
-        .create_scene("playing", play_old::PlayOld::new);
     app.scene_manager.create_scene("play", |scene, app| {
         play::scene::Play::new(scene, app, Sky::Procedural { sun: true })
     });
@@ -139,7 +137,7 @@ fn graphics_backend() -> GraphicsBackend {
 
 /// The scenes registered above, by name - what `cargo run -- <scene>` can
 /// start in.
-const SCENES: [&str; 5] = ["splash", "main_menu", "playing", "play", "follow_test"];
+const SCENES: [&str; 4] = ["splash", "main_menu", "play", "follow_test"];
 /// The scene the game starts in when none is asked for.
 const DEFAULT_SCENE: &str = "splash";
 

@@ -42,11 +42,13 @@ use nalgebra::{UnitQuaternion, Vector3};
 use pankarta_software::prelude::*;
 use serde::Deserialize;
 
-use super::contacts::{ContactTable, SensorTrack, CONTACT_FADE};
+use super::contacts::{SensorTrack, CONTACT_FADE};
 use super::datalink::{LinkTrack, SourceKind};
-use super::measure::{self, NoiseSpec};
-use rand::{rngs::StdRng, SeedableRng};
+use super::emitter::{painting, Emitter, ThreatState};
+use super::lock::Lock;
+use super::measure::NoiseSpec;
 use super::scan::{self, Raster};
+use super::sensor::{Candidate, MountPose, RadarSensor, Refused, SensorSpec};
 use super::{identity_color, AIRCRAFT_RADAR_GIZMOS};
 use crate::prefabs::ground_unit::air_defense::sam::link_line;
 use crate::scenes::play::battleground::battleground::Coalition;
@@ -155,6 +157,10 @@ pub struct RadarSpec {
     pub elevation_rate_deg: f32,
     #[serde(default)]
     pub cursor: CursorSpec,
+    /// What its signal is, to a radar warning receiver: the name the RWR's threat table knows it by (see rwr.rs) -
+    /// what carries it (`"f16"`), not the radar - none: unknown to every RWR.
+    #[serde(default)]
+    pub emitter: Option<String>,
     /// How far off its measurements are.
     #[serde(default)]
     pub noise: NoiseSpec,
@@ -210,28 +216,21 @@ impl RadarSpec {
         Ok(())
     }
 
+    // What its beam does, for the shared detection (sensor.rs)
+    pub fn sensor(&self) -> SensorSpec {
+        SensorSpec {
+            range: self.range,
+            beam: (self.beam_deg.0.to_radians(), self.beam_deg.1.to_radians()),
+            notch_speed: self.notch_speed,
+            noise: self.noise,
+        }
+    }
+
     /// Where the antenna is and how it's turned on the aircraft: its +Z along the boresight.
     pub fn mount_local(&self) -> (Vector3<f32>, UnitQuaternion<f32>) {
         let direction = Vector3::from(self.mount.direction).normalize();
         (Vector3::from(self.mount.position), UnitQuaternion::face_towards(&direction, &Vector3::y()))
     }
-}
-
-/// Where the antenna is in the world this frame, and how it's turned (its +Z the boresight).
-#[derive(Clone, Copy, Debug)]
-pub struct MountPose {
-    pub position: Vector3<f32>,
-    pub rotation: UnitQuaternion<f32>,
-    /// The aircraft's velocity (m/s) - what the doppler is measured against.
-    pub velocity: Vector3<f32>,
-}
-
-/// Something in the airspace the beam may find.
-#[derive(Clone, Debug)]
-pub struct Candidate {
-    pub id: String,
-    pub position: Vector3<f32>,
-    pub velocity: Vector3<f32>,
 }
 
 /// The radar's controls this frame.
@@ -317,23 +316,6 @@ pub struct PictureLink {
     pub age: f32,
 }
 
-/// Why the beam passed over something and didn't paint it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Refused {
-    /// Something in between - the ground, a hill, a building.
-    Hidden,
-    /// Looking down at it, too slow along the line of sight to tell from the ground.
-    Notched,
-}
-
-/// Something the beam passed over without painting it, for the debug view: fades out like a contact's flash.
-#[derive(Clone, Debug)]
-pub struct Refusal {
-    pub position: Vector3<f32>,
-    pub reason: Refused,
-    pub since: f32,
-}
-
 #[derive(Clone, Debug)]
 pub struct AircraftRadar {
     pub spec: RadarSpec,
@@ -341,17 +323,15 @@ pub struct AircraftRadar {
     /// Which of the spec's search scans and range scales it's on.
     scan: usize,
     range: usize,
-    contacts: ContactTable,
-    refused: Vec<(String, Refusal)>,
+    /// Its beam's detection: the contacts, what it couldn't paint (sensor.rs).
+    sensor: RadarSensor,
     pub cursor: Cursor,
     /// Where the antenna was and the sea's height at the last scan - what the B-scope is drawn from.
     last_scan: Option<(MountPose, f32)>,
     /// The datalink's tracks this frame: the rest of the coalition's.
     link: Vec<LinkTrack>,
-    /// Draws its measurements' noise.
-    rng: StdRng,
-    /// The contact it's locked on (see `lock`), by id.
-    locked: Option<String>,
+    /// The contact it's locked on (see `lock`).
+    lock: Lock,
     /// Where the elevation lever was when it last moved the scan.
     elevation_lever: Option<f32>,
 }
@@ -366,18 +346,17 @@ impl AircraftRadar {
             spec.sweep_speed_deg.to_radians(),
             (spec.beam_deg.0.to_radians(), spec.beam_deg.1.to_radians()),
         );
+        let sensor = RadarSensor::new(spec.sensor());
         let mut radar = AircraftRadar {
             spec,
             raster,
             scan: 0,
             range: 0,
-            contacts: ContactTable::default(),
-            refused: Vec::new(),
+            sensor,
             cursor: Cursor { bearing: 0.0, range: 0.0 },
             last_scan: None,
             link: Vec::new(),
-            rng: StdRng::from_entropy(),
-            locked: None,
+            lock: Lock::new(LOCK_LOST_PULSES),
             elevation_lever: None,
         };
         radar.cursor.range = radar.display_range() / 2.0;
@@ -423,7 +402,7 @@ impl AircraftRadar {
 
     /// Every contact it holds, as tracks from `source` (the aircraft's node id).
     pub fn tracks(&self, source: &str) -> Vec<SensorTrack> {
-        self.contacts.tracks(source)
+        self.sensor.tracks(source)
     }
 
     /// What the B-scope draws (scope.rs): none before its first scan.
@@ -449,7 +428,8 @@ impl AircraftRadar {
                 mount.position.y - sea_level + self.cursor.range * (center_el - up).sin(),
             ),
             contacts: self
-                .contacts
+                .sensor
+                .contacts()
                 .iter()
                 .map(|(id, contact)| {
                     let (bearing, range) = place(contact.position);
@@ -461,7 +441,7 @@ impl AircraftRadar {
                         fade: 1.0 - contact.since_flash / CONTACT_FADE,
                         held: contact.held(),
                         designated: designated == Some(id.as_str()),
-                        locked: self.locked.as_deref() == Some(id.as_str()),
+                        locked: self.lock.target() == Some(id.as_str()),
                         altitude: contact.position.y - sea_level,
                         heading: on_picture(&mount, contact.velocity),
                     }
@@ -471,7 +451,7 @@ impl AircraftRadar {
                 .link
                 .iter()
                 // What it holds itself it shows as its own
-                .filter(|known| !self.contacts.get(&known.track.id).is_some_and(|contact| contact.held()))
+                .filter(|known| !self.sensor.contacts().get(&known.track.id).is_some_and(|contact| contact.held()))
                 // Where it was reported, not where it may be now: it jumps on with each message
                 .map(|known| {
                     let at = known.track.position;
@@ -489,9 +469,10 @@ impl AircraftRadar {
                 })
                 .collect(),
             // The lock's details - else the contact under the cursor's
-            designated: self.locked.as_deref().or(designated).and_then(|id| self.details(id, &mount, sea_level)),
+            designated: self.lock.target().or(designated).and_then(|id| self.details(id, &mount, sea_level)),
             refused: self
-                .refused
+                .sensor
+                .refused()
                 .iter()
                 .map(|(_, refusal)| {
                     let (bearing, range) = place(refusal.position);
@@ -505,7 +486,7 @@ impl AircraftRadar {
     /// The designated contact `id`'s details, for the picture: range and altitude, speed and heading, closure,
     /// aspect (how far round from its nose the radar sees it, R or L), and how good its track is.
     fn details(&self, id: &str, mount: &MountPose, sea_level: f32) -> Option<Vec<String>> {
-        let contact = self.contacts.get(id)?;
+        let contact = self.sensor.contacts().get(id)?;
         let offset = contact.position - mount.position;
         let speed = contact.velocity.xz().norm();
         // Compass heading: 0 north (-Z), 90 east (+X)
@@ -535,17 +516,13 @@ impl AircraftRadar {
 
     /// The floating origin moved: what it saw moves with it.
     pub fn shift(&mut self, shift: Vector3<f32>) {
-        self.contacts.shift(shift);
-        for (_, refusal) in &mut self.refused {
-            refusal.position += shift;
-        }
+        self.sensor.shift(shift);
     }
 
     /// Off (the jet's a wreck): it holds nothing.
     pub fn clear(&mut self) {
-        self.contacts.clear();
-        self.refused.clear();
-        self.locked = None;
+        self.sensor.clear();
+        self.lock.clear();
     }
 
     /// Locks on the contact under the cursor (see `designated`): from then on the scan is kept centered on it, so
@@ -555,19 +532,19 @@ impl AircraftRadar {
     pub fn lock(&mut self) -> bool {
         let designated = self.designated().map(str::to_owned);
         let locked = designated.is_some();
-        if locked {
-            self.locked = designated;
+        if let Some(id) = designated {
+            self.lock.set(id);
         }
         locked
     }
 
     pub fn unlock(&mut self) {
-        self.locked = None;
+        self.lock.clear();
     }
 
     /// The contact it's locked on, by id.
     pub fn locked(&self) -> Option<&str> {
-        self.locked.as_deref()
+        self.lock.target()
     }
 
     /// Where the radar reckons what it's locked on is now (its track moved on since the last paint) - none: no
@@ -575,7 +552,7 @@ impl AircraftRadar {
     /// Where `id` is, as the radar has it (where it'll be now) - else as the datalink last reported it, carried
     /// on at the speed it had since: what the HUD and the helmet put the HSD's mark on.
     pub fn track_position(&self, id: &str) -> Option<Vector3<f32>> {
-        if let Some(contact) = self.contacts.get(id) {
+        if let Some(contact) = self.sensor.contacts().get(id) {
             return Some(contact.predicted());
         }
         self.link
@@ -585,7 +562,7 @@ impl AircraftRadar {
     }
 
     pub fn locked_position(&self) -> Option<Vector3<f32>> {
-        self.contacts.get(self.locked.as_deref()?).map(|contact| contact.predicted())
+        self.lock.position(self.sensor.contacts())
     }
 
     /// The pilot's switches: the next scan or range scale, the scan moved up or down.
@@ -615,7 +592,7 @@ impl AircraftRadar {
         self.move_cursor(input.cursor, delta_time);
         // The scan's middle on the cursor's bearing (the mount's azimuth is + to the left) - locked, on the lock
         // instead (see `scan`)
-        if self.locked.is_none() {
+        if self.lock.target().is_none() {
             self.raster.center.0 = -self.cursor.bearing;
         }
         self.raster.keep_inside(self.gimbal());
@@ -657,7 +634,8 @@ impl AircraftRadar {
     pub fn designated(&self) -> Option<&str> {
         let (mount, _) = self.last_scan?;
         let (width, height) = (2.0 * self.gimbal(), self.display_range());
-        self.contacts
+        self.sensor
+            .contacts()
             .iter()
             .filter(|(_, contact)| contact.held())
             .map(|(id, contact)| {
@@ -685,71 +663,16 @@ impl AircraftRadar {
         iff: impl Fn(&str) -> Option<Coalition>,
     ) {
         self.last_scan = Some((mount, sea_level));
-        self.contacts.age(delta_time);
-        for (_, refusal) in &mut self.refused {
-            refusal.since += delta_time;
-        }
-        self.refused.retain(|(_, refusal)| refusal.since < CONTACT_FADE);
+        self.sensor.age(delta_time);
 
-        let to_mount = mount.rotation.inverse();
         // Locked: the scan centered where the lock should be by now; lost, the lock goes
-        if let Some(id) = &self.locked {
-            match self.contacts.get(id) {
-                Some(contact) if contact.pulses < LOCK_LOST_PULSES => {
-                    self.raster.center = scan::angles(to_mount * (contact.predicted() - mount.position));
-                    self.raster.keep_inside(self.gimbal());
-                }
-                _ => self.locked = None,
-            }
+        if let Some(at) = self.lock.follow(self.sensor.contacts()) {
+            self.raster.center = scan::angles(mount.rotation.inverse() * (at - mount.position));
+            self.raster.keep_inside(self.gimbal());
         }
         let frame_time = self.raster.frame_time();
         let sweeps = self.raster.advance(delta_time);
-        for candidate in candidates {
-            if candidate.id == own {
-                continue;
-            }
-            // 1. In range
-            let offset = candidate.position - mount.position;
-            let distance = offset.norm();
-            if distance > self.spec.range || distance < 1.0 {
-                continue;
-            }
-            // 2. Swept by the beam this frame
-            let (az, el) = scan::angles(to_mount * offset);
-            if !sweeps.iter().any(|sweep| sweep.covers(az, el)) {
-                continue;
-            }
-            // 3. Not hidden
-            if hidden(candidate) {
-                self.refuse(candidate, Refused::Hidden);
-                continue;
-            }
-            // 4. Not in the notch
-            if notched(mount.position, candidate.position, candidate.velocity, sea_level, self.spec.range, self.spec.notch_speed) {
-                self.refuse(candidate, Refused::Notched);
-                continue;
-            }
-            let beam = self.raster.beam;
-            let seen = measure::measure(
-                &mut self.rng,
-                &self.spec.noise,
-                beam,
-                mount.position,
-                mount.velocity,
-                candidate.position,
-                candidate.velocity,
-            );
-            self.contacts.paint(&candidate.id, seen, frame_time, || iff(&candidate.id));
-        }
-        self.contacts.pulse(frame_time);
-    }
-
-    fn refuse(&mut self, candidate: &Candidate, reason: Refused) {
-        let refusal = Refusal { position: candidate.position, reason, since: 0.0 };
-        match self.refused.iter_mut().find(|(id, _)| *id == candidate.id) {
-            Some((_, old)) => *old = refusal,
-            None => self.refused.push((candidate.id.clone(), refusal)),
-        }
+        self.sensor.detect(mount, &sweeps, frame_time, own, candidates, sea_level, hidden, iff);
     }
 
     /// The F5 radars view (only while its gizmo channel is on): the gimbal's limit (grey circle), the scan's box
@@ -835,7 +758,7 @@ impl AircraftRadar {
         }
 
         // The contacts: where each was painted, and where its velocity takes it
-        for (_, contact) in self.contacts.iter() {
+        for (_, contact) in self.sensor.contacts().iter() {
             let opacity = 1.0 - contact.since_flash / CONTACT_FADE;
             let [r, g, b] = identity_color(contact.identity);
             if opacity > 0.0 {
@@ -868,12 +791,12 @@ impl AircraftRadar {
         let (side, up_way) = (mount.rotation * Vector3::x() * size, mount.rotation * Vector3::y() * size);
         line(app, cursor_at - side, cursor_at + side, CURSOR_COLOR);
         line(app, cursor_at - up_way, cursor_at + up_way, CURSOR_COLOR);
-        if let Some(contact) = self.designated().and_then(|id| self.contacts.get(id)) {
+        if let Some(contact) = self.designated().and_then(|id| self.sensor.contacts().get(id)) {
             line(app, tip, contact.position, CURSOR_COLOR);
         }
 
         // What it passed over and couldn't paint
-        for (_, refusal) in &self.refused {
+        for (_, refusal) in self.sensor.refused() {
             let opacity = 1.0 - refusal.since / CONTACT_FADE;
             let [r, g, b] = match refusal.reason {
                 Refused::Hidden => HIDDEN_COLOR,
@@ -886,7 +809,8 @@ impl AircraftRadar {
         let status = self.status();
         let label_at = tip + mount.rotation * Vector3::new(0.0, 4.0, 0.0);
         let refused: Vec<(Vector3<f32>, &str)> = self
-            .refused
+            .sensor
+            .refused()
             .iter()
             .map(|(_, refusal)| {
                 let reason = match refusal.reason {
@@ -905,34 +829,32 @@ impl AircraftRadar {
     }
 }
 
+// What an RWR hears of it (emitter.rs): its lock a track, its beam passing over a search
+impl Emitter for AircraftRadar {
+    fn signal(&self) -> String {
+        self.spec.emitter.clone().unwrap_or_default()
+    }
+
+    fn airborne(&self) -> bool {
+        true
+    }
+
+    fn on(&self, own: &str, source: &str) -> Option<ThreatState> {
+        if self.locked() == Some(own) {
+            Some(ThreatState::Track)
+        } else if painting(&self.tracks(source), own) {
+            Some(ThreatState::Search)
+        } else {
+            None
+        }
+    }
+}
+
 /// A velocity as the picture shows it (m/s): across (+ right) and along the boresight (+ away), seen from `mount`
 /// (the mount's +X is to the left).
 fn on_picture(mount: &MountPose, velocity: Vector3<f32>) -> (f32, f32) {
     let local = mount.rotation.inverse() * velocity;
     (-local.x, local.z)
-}
-
-/// Whether a target at `target` moving at `velocity` is lost in the ground's echo, seen from `radar`: looking down
-/// at it (the line on past it meets the sea within `range`), and moving slower than `notch_speed` (m/s) toward or
-/// away from the radar - across the beam.
-pub fn notched(
-    radar: Vector3<f32>,
-    target: Vector3<f32>,
-    velocity: Vector3<f32>,
-    sea_level: f32,
-    range: f32,
-    notch_speed: f32,
-) -> bool {
-    if notch_speed <= 0.0 {
-        return false;
-    }
-    let Some(line) = (target - radar).try_normalize(1e-3) else {
-        return false;
-    };
-    // Looking up, or so shallow the ground behind it is past the radar's range: clear sky behind it
-    let height = radar.y - sea_level;
-    let looking_down = line.y < 0.0 && height / -line.y <= range;
-    looking_down && velocity.dot(&line).abs() < notch_speed
 }
 
 #[cfg(test)]
@@ -970,7 +892,7 @@ mod tests {
         let mut refused = Vec::new();
         for _ in 0..(seconds * 100.0) as u32 {
             radar.scan(mount(), "me", candidates, 0.0, 0.01, |_| hidden, |_| Some(Coalition::Red));
-            for (_, refusal) in &radar.refused {
+            for (_, refusal) in radar.sensor.refused() {
                 if !refused.contains(&refusal.reason) {
                     refused.push(refusal.reason);
                 }
@@ -1025,18 +947,6 @@ mod tests {
         let mut radar = new_radar();
         run(&mut radar, &[candidate(low, Vector3::new(0.0, 0.0, 250.0))], 9.0, false);
         assert_eq!(radar.tracks("me").len(), 1);
-    }
-
-    #[test]
-    fn the_notch_needs_the_ground_behind_it() {
-        let radar = Vector3::new(0.0, 5000.0, 0.0);
-        let across = Vector3::new(250.0, 0.0, 0.0);
-        // Above the radar: sky behind it
-        assert!(!notched(radar, Vector3::new(0.0, 6000.0, -20_000.0), across, 0.0, 80_000.0, 30.0));
-        // Below it: the sea behind it (50 km on)
-        assert!(notched(radar, Vector3::new(0.0, 3000.0, -20_000.0), across, 0.0, 80_000.0, 30.0));
-        // Just under the horizon: the sea behind it is past the radar's range
-        assert!(!notched(radar, Vector3::new(0.0, 4990.0, -20_000.0), across, 0.0, 80_000.0, 30.0));
     }
 
     #[test]

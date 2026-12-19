@@ -2,7 +2,7 @@
     The gun sight: where a round fired now will be, drawn on the HUD the way a lead-computing sight does it.
 
     It flies a round and the jet ahead together from the state now: the round out of the muzzle with the jet's
-    velocity plus the muzzle's, with drag and gravity (prefabs::bullets::ballistic, the same law the rounds fly by),
+    velocity plus the muzzle's, with drag and gravity (prefabs::projectile::bullet::ballistic, the same law the rounds fly by),
     the jet keeping its speed and turning at the rates it has now (both damped a little, or the sight
     jumps with every twitch - hud::Hud::gun_sensors). What's seen at each time of flight is where the
     round is from the eye then: in a steady turn a target sitting there at that range gets hit.
@@ -26,7 +26,7 @@ use nalgebra::{UnitQuaternion, Vector2, Vector3};
 
 use super::hud::{on_hud, scaled, Symbology};
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
-use crate::prefabs::bullets;
+use crate::prefabs::projectile::bullet;
 
 const TARGET_WINGSPAN: f32 = 10.0; // m, about a fighter's
 const MIN_RANGE: f32 = 150.0; // m: the funnel's near end
@@ -89,7 +89,7 @@ pub fn predict(
         let turned = UnitQuaternion::from_scaled_axis(spin * (time - STEP / 2.0));
         jet += turned * velocity * STEP;
         let frame = UnitQuaternion::from_scaled_axis(spin * time);
-        let (round, _) = bullets::ballistic(muzzle, round_velocity, gravity, time);
+        let (round, _) = bullet::ballistic(muzzle, round_velocity, gravity, time);
         let seen = frame.inverse() * (round - (jet + frame * eye));
         let range = seen.norm();
         if range < MIN_RANGE {

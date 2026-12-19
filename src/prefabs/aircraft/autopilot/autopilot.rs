@@ -43,7 +43,7 @@ use nalgebra::{UnitQuaternion, Vector3};
 use crate::prefabs::aircraft::flight_controls::controls::gear::GearLever;
 use crate::prefabs::aircraft::flight_controls::flight_controls::Cockpit;
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
-use crate::scenes::play_old::map::Difficulty;
+use crate::prefabs::plane::ai::pilot_skill::Difficulty;
 
 // Within its skill's `corner_lead_m` of a point it counts as reached - on to
 // the next. Otherwise a point counts as reached once the aircraft crosses its

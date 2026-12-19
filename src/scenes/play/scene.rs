@@ -6,8 +6,8 @@ use crate::prefabs::aircraft::avionics::hud::{self, Hud, HUD_LINES, HUD_TEXT};
 use crate::prefabs::aircraft::avionics::display;
 use crate::prefabs::aircraft::avionics::hud_cover;
 use crate::prefabs::aircraft::avionics::weapons::{MasterMode, SeekerCue, GUN};
-use crate::prefabs::bombs;
-use crate::prefabs::bullets;
+use crate::prefabs::projectile::bomb;
+use crate::prefabs::projectile::bullet;
 use crate::prefabs::camera;
 use crate::prefabs::camera::camera::Camera;
 use crate::prefabs::camera::camera_view::CameraKind;
@@ -22,9 +22,8 @@ use crate::prefabs::ground_unit::{
     UnitType,
 };
 use crate::prefabs::loadout::{Loadout, LoadoutSetup};
-use crate::prefabs::missile::{Airspace, TargetTrack};
+use crate::prefabs::projectile::missile::{Airspace, TargetTrack};
 use crate::prefabs::ocean::{self, Ocean};
-use crate::prefabs::stores::weapon::Seeker;
 use crate::prefabs::unit_indicator;
 use crate::prefabs::windsock;
 use crate::prefabs::world::aerial_perspective;
@@ -32,8 +31,8 @@ use crate::prefabs::world::atmosphere::Atmosphere;
 use crate::prefabs::world::splashes::Splashes;
 use crate::scenes::play::battleground::battleground::{BattleUnit, Coalition};
 use crate::prefabs::ground_unit::GroundUnit;
-use crate::scenes::play_old::flight_manager::flight_manager as FlightManager;
-use crate::scenes::play_old::map::Difficulty;
+use crate::prefabs::stores::watch::StoreWatch;
+use crate::prefabs::plane::ai::pilot_skill::Difficulty;
 
 use nalgebra::Vector3;
 use pankarta_software::prelude::*;
@@ -81,7 +80,8 @@ pub struct Play {
     debug_view: DebugView,
     // F8: what a heat-seeker sees (see heat_view)
     heat_view: bool,
-    flight_manager: FlightManager,
+    // The stores' and weapons' data.ron edits, live (see stores::watch)
+    store_watch: StoreWatch,
     pub battleground: Battleground,
     // F9: the development menus (see multitool)
     multitool: MultiTool,
@@ -216,9 +216,9 @@ impl Play {
             .spawn_node(app, crate::prefabs::kill_feed::node())
             .unwrap();
         scene.spawn_node(app, unit_indicator::node()).unwrap();
-        // The gun rounds in flight, every aircraft's (see prefabs::bullets)
+        // The gun rounds in flight, every aircraft's (see prefabs::projectile::bullet)
         scene
-            .spawn_node(app, crate::prefabs::bullets::node())
+            .spawn_node(app, crate::prefabs::projectile::bullet::node())
             .unwrap();
 
         let f16_loadout = f16_loadout();
@@ -420,39 +420,27 @@ impl Play {
         scene.spawn_node(app, Camera::new(&player).prefab(scene));
         battleground.set_player(scene, &player);
 
-        let mut flight_manager = FlightManager::new();
-
-        /*
-            flight_manager
-            .spawn_one(scene, app, "./assets/scenes/sandbox", "mq-9")
-            .unwrap();
-
-            flight_manager
-            .spawn_one(scene, app, "./assets/scenes/sandbox", "viper")
-            .unwrap();
-        */
-
         Self {
             ocean: Ocean::default(),
             debug_view: DebugView::Off,
             heat_view: false,
             battleground,
-            flight_manager,
+            store_watch: StoreWatch::default(),
             multitool: MultiTool::new(),
         }
     }
 }
 
 /*
-    Every F-16 armed alike: an AIM-9X on each wingtip and outer station, a Mk-82 on each middle
+    Every F-16 armed alike: an AIM-120C on each wingtip, an AIM-9X on each outer station, a Mk-82 on each middle
     station, the 370 gallon tanks on the wet stations. A store a station doesn't take is reported and left off (see Hardpoint::accepting).
 */
 pub fn f16_loadout() -> LoadoutSetup {
     LoadoutSetup::new()
-        .with("1 Left wingtip", "missiles/aim-9x")
+        .with("1 Left wingtip", "missiles/aim-120c")
         .with("2 Left outer", "missiles/aim-9x")
         .with("8 Right outer", "missiles/aim-9x")
-        .with("9 Right wingtip", "missiles/aim-9x")
+        .with("9 Right wingtip", "missiles/aim-120c")
         .with("3 Left middle", "bombs/mk-82")
         .with("7 Right middle", "bombs/mk-82")
         .with("4 Left inner", "fuel_tanks/370-gal")
@@ -547,8 +535,8 @@ impl SceneBehaviour for Play {
         // The squads' wingmen onto their slots round their leaders
         self.battleground.update(scene, app);
 
-        // Its data.ron's edits, live
-        self.flight_manager.update(scene, app.time.delta_time);
+        // The stores' data.ron edits, live
+        self.store_watch.update(app.time.delta_time);
 
         // F5: every unit's debug gizmos in the level
         if app.input.is_action_just_pressed("toggle_forces_debug") {
@@ -770,7 +758,7 @@ fn ccip(
         let gun = aircraft.armament.gun.as_ref()?;
         let muzzle = transform.position + transform.rotation * gun.muzzle;
         let along = transform.rotation * -Vector3::z();
-        bullets::impact(
+        bullet::impact(
             &app.physics,
             muzzle,
             velocity + along * gun.muzzle_velocity,
@@ -784,8 +772,8 @@ fn ccip(
             .find(|(mounted, _)| mounted.name == hardpoint)?;
         let from = transform.position + transform.rotation * hardpoint.store_center();
         let atmosphere = Atmosphere::from_world(scene.get_node("world"), &app.origin);
-        let leaving = bombs::release_velocity(velocity, transform.rotation);
-        bombs::impact(&app.physics, &atmosphere, store, from, leaving, jet)?
+        let leaving = bomb::release_velocity(velocity, transform.rotation);
+        bomb::impact(&app.physics, &atmosphere, store, from, leaving, jet)?
     };
     Some(hud::Ccip {
         direction: at - eye,
@@ -795,7 +783,7 @@ fn ccip(
 }
 
 // What the missiles fly through this frame: every aircraft, every flare burning and the sun (see
-// prefabs::missile::Airspace)
+// prefabs::projectile::missile::Airspace)
 fn publish_airspace(scene: &mut Scene, app: &App) {
     let aircraft = heat_sources(scene, app);
     let sun = sun_direction(scene);
@@ -883,7 +871,7 @@ fn heat_sources(scene: &Scene, app: &App) -> Vec<TargetTrack> {
 // Each coalition's datalink this frame, on the airspace node: every live radar's tracks - the ground radars' and
 // every aircraft radar's - shared with the rest of its side (see radar::datalink)
 fn publish_datalink(scene: &mut Scene, app: &App) {
-    use crate::prefabs::missile::airspace::AIRSPACE;
+    use crate::prefabs::projectile::missile::airspace::AIRSPACE;
     use crate::prefabs::radar::datalink::{Datalink, Report, SourceKind};
     // Every radar's contacts: the link takes each radar's only on its turn
     let reports: Vec<Report> = scene
@@ -1085,7 +1073,7 @@ fn draw_hud(scene: &Scene, app: &mut App) -> Option<(String, Vector3<f32>)> {
     // A heat-seeker selected (and left): the Fox-2 mode, with the seeker's cross
     let fox2 = weapons_system
         .seeker()
-        .is_some_and(|seeker| seeker.seeker == Seeker::InfraRed);
+        .is_some_and(|seeker| seeker.is_infrared());
     // From the plane's hud.ron, when the multitool says so (as the HUD above); hmd.rs otherwise
     let from_file = aircraft.avionics.displays.as_ref().filter(|_| aircraft.avionics.use_displays).and_then(|set| {
         let frame = display::HmdFrame { sensors: &sensors, head: eye.rotation, half_view, boresight, lock, size: hmd::fixed_size(lens.fovy) };

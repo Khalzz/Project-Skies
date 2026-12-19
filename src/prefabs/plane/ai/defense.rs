@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::scenes::play_old::map::Difficulty;
+use crate::prefabs::plane::ai::pilot_skill::Difficulty;
 
 impl Difficulty {
     /// How long a missile's been coming before it's noticed (s) - its pilot

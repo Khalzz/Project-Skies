@@ -6,8 +6,10 @@
 //   "hsd"    the horizontal situation: the jet from above in the middle, the radar's cone, range rings all round,
 //            contacts and datalink behind it too
 //   "wpns"   the stations, each with what hangs on it
+//   "rwr"    the radar warning receiver's scope: the radars on the jet, on their bearings, by how much they matter
 //   "blank"  nothing - the screen dark
-// `brightness` is how bright it shines (1 if left out), `flip: (across, upside_down)` mirrors the picture for a mesh
+// `selectable: false` keeps the DMS off a screen (the RWR is a display of its own); one with a single page has no
+// page labels. `brightness` is how bright it shines (1 if left out), `flip: (across, upside_down)` mirrors the picture for a mesh
 // whose texture coordinates are laid out the other way.
 (
   screens: [
@@ -15,5 +17,8 @@
      pages: ["fcr", "hsd", "wpns", "blank"], page_action: Some("mfd_left_page")),
     (name: "right", node: "mfd-r", material: Some("Screen"),
      pages: ["hsd", "fcr", "wpns", "blank"], page_action: Some("mfd_right_page")),
+    // The RWR's scope: a box in the model ("rwr", its "TestPanel.003" material) - the picture's on its face toward
+    // the pilot
+    (name: "rwr", node: "rwr", material: Some("TestPanel.003"), pages: ["rwr"], selectable: false),
   ],
 )

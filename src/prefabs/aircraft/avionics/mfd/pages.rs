@@ -14,11 +14,13 @@ use super::canvas::{Align, Canvas};
 use super::fcr::Fcr;
 use super::hsd::Hsd;
 use super::wpns::Wpns;
+use super::rwr::Rwr;
+use crate::prefabs::radar::rwr::RwrPicture;
 use crate::prefabs::radar::airborne::Picture;
 use crate::scenes::play::battleground::battleground::Coalition;
 
 /// Every page kind there is.
-pub const KINDS: [&str; 4] = ["fcr", "hsd", "wpns", "blank"];
+pub const KINDS: [&str; 5] = ["fcr", "hsd", "wpns", "rwr", "blank"];
 
 // The screens' colors (linear-ish rgb, alpha): the usual green, and white, yellow, red, blue and cyan for what stands
 // out. Contacts: white unknown, blue a friend, red not
@@ -64,6 +66,8 @@ pub struct PageInputs<'a> {
     pub mark: Option<&'a str>,
     /// The HSD's cursor (page units) - only while the HSD is the screen the pilot's working (see Mfds).
     pub hsd_cursor: Option<(f32, f32)>,
+    /// What the radar warning receiver hears - none: the jet has none.
+    pub rwr: Option<&'a RwrPicture>,
 }
 
 /// A page: what it's called on its button, and how it draws.
@@ -79,6 +83,7 @@ pub fn page(kind: &str) -> Option<Box<dyn Page>> {
         "fcr" => Some(Box::new(Fcr)),
         "hsd" => Some(Box::new(Hsd)),
         "wpns" => Some(Box::new(Wpns)),
+        "rwr" => Some(Box::new(Rwr)),
         "blank" => Some(Box::new(Blank)),
         _ => None,
     }

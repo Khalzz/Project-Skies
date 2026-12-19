@@ -1,13 +1,11 @@
 //! An aircraft - everything that makes one fly, and fly itself:
-//! - `plane`: the `Plane` behavior on its node - the pilot's controls, its
-//!   systems, its effects, crashing;
 //! - `aircraft_physics` and `physics`: its physics half, on the physics
 //!   thread - the wings, the wheels, the flight control laws;
 //! - `aircraft_spec` (and `aero_spec`, `gear_spec`, `pylon_spec`): its
 //!   data.ron;
 //! - `ai`: a bot's flying - its autopilot, its pilot's skill, its defense
 //!   against missiles;
-//! - `build`: its node, as a map places it (`aircraft`).
+//! - `build`: what goes into its node - its views, its weight loaded.
 
 mod build;
 pub use build::*;
@@ -15,7 +13,6 @@ pub use build::*;
 pub mod aircraft_physics;
 pub mod messages;
 pub mod physics;
-pub mod plane;
 pub mod transponder;
 // D-pad layout of the quick menu - its HUD/navigation is unused while the
 // list version (quick_list) is being tried out; its actions/status types are
@@ -26,6 +23,7 @@ pub mod ai;
 pub mod aircraft_spec;
 pub mod airframe;
 pub mod control_surfaces;
+pub mod countermeasure_spec;
 pub mod controls;
 pub mod effects;
 pub mod engine;

@@ -10,7 +10,8 @@
     A screen is a mesh in the plane's model: the object `node`, and of it the part drawn with the glTF material
     `material` (an MFD object is its bezel, its buttons and its glass - only the glass shows the picture). Leave
     `material` out when the whole object is the screen. `pages` are the page kinds it cycles through (see pages.rs),
-    the first shown at the start; `page_action` the input action that steps to the next.
+    the first shown at the start; `page_action` the input action that steps to the next. `selectable: false` keeps
+    the DMS off it (a display of its own, like the RWR's); a screen with one page has no page labels on it.
 */
 
 use std::path::Path;
@@ -21,6 +22,10 @@ use super::pages;
 
 fn default_brightness() -> f32 {
     1.0
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// One screen in the cockpit.
@@ -46,6 +51,9 @@ pub struct ScreenSpec {
     /// The input action that steps it to its next page - none: it stays on its first.
     #[serde(default)]
     pub page_action: Option<String>,
+    /// The DMS can pick it to work (an MFD) - no: a display of its own it never steps through (the RWR).
+    #[serde(default = "yes")]
+    pub selectable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -98,8 +106,10 @@ mod tests {
     #[test]
     fn the_f16s_mfd_ron_loads() {
         let spec = MfdSpec::load("f16").unwrap().expect("the F-16 has screens");
-        assert_eq!(spec.screens.len(), 2);
-        assert!(spec.screens.iter().all(|screen| screen.material.as_deref() == Some("Screen")));
+        // The two MFDs (their glass), and the RWR's scope, which the DMS never works
+        assert_eq!(spec.screens.len(), 3);
+        assert!(spec.screens[..2].iter().all(|screen| screen.material.as_deref() == Some("Screen") && screen.selectable));
+        assert_eq!((spec.screens[2].node.as_str(), spec.screens[2].selectable), ("rwr", false));
     }
 
     #[test]

@@ -8,7 +8,7 @@ use crate::prefabs::aircraft::aircraft::Aircraft;
 use crate::prefabs::aircraft::autopilot::autopilot::{Autopilot, Envelope, Speed};
 use crate::prefabs::aircraft::powerplant::EngineRole;
 use crate::prefabs::world::atmosphere::Atmosphere;
-use crate::scenes::play_old::map::Difficulty;
+use crate::prefabs::plane::ai::pilot_skill::Difficulty;
 
 const STEP: f32 = 1.0 / 120.0;
 

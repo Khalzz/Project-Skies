@@ -30,7 +30,7 @@ use rand::Rng;
 
 use crate::prefabs::aircraft::airframe::wings::surface::Surface;
 use crate::prefabs::aircraft::flight_controls::flight_controls::Commands;
-use crate::prefabs::missile::fuze::point_triangle_distance;
+use crate::prefabs::projectile::missile::fuze::point_triangle_distance;
 
 pub const ROUND_DAMAGE: f32 = 8.0; // a 20 mm high explosive round
 const ENGINE_SHIELDING: f32 = 0.7; // of a blast the engine takes, the fuselage round it taking the rest

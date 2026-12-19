@@ -35,4 +35,7 @@
     // How far off a paint is (one standard deviation): range (m, plus a share of the distance), angle (a share of
     // the beam), closure (m/s). The track smooths them out over a few paints
     noise: (range_m: 30.0, range_share: 0.002, angle_share: 0.08, closure_mps: 3.0),
+    // What a radar warning receiver hears it as: the name RWR threat tables (rwr.ron) know it by - the jet that
+    // carries it, not the radar
+    emitter: Some("f16"),
 )

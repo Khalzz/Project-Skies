@@ -6,7 +6,7 @@
 use nalgebra::Vector3;
 use serde::Deserialize;
 
-use crate::scenes::play_old::weapon::weapon_spec::WeaponCategory;
+use crate::prefabs::projectile::spec::ProjectileCategory;
 
 /// One pylon.
 #[derive(Clone, Debug, Deserialize)]
@@ -19,12 +19,12 @@ pub struct PylonSpec {
     pub position: Vector3<f32>,
     /// What kinds of weapon it takes - optional: every kind when left out.
     #[serde(default)]
-    pub accepts: Vec<WeaponCategory>,
+    pub accepts: Vec<ProjectileCategory>,
 }
 
 impl PylonSpec {
     /// Whether it takes a weapon of `category`.
-    pub fn accepts(&self, category: WeaponCategory) -> bool {
+    pub fn accepts(&self, category: ProjectileCategory) -> bool {
         self.accepts.is_empty() || self.accepts.contains(&category)
     }
 }
@@ -61,9 +61,9 @@ mod tests {
             wingtip.position.x > 4.0,
             "station 1 is on the left (+X) wingtip"
         );
-        assert!(wingtip.accepts(WeaponCategory::Missile));
+        assert!(wingtip.accepts(ProjectileCategory::Missile));
         assert!(
-            !wingtip.accepts(WeaponCategory::Bomb),
+            !wingtip.accepts(ProjectileCategory::Bomb),
             "wingtip rails take missiles only"
         );
         let centerline = f16
@@ -72,7 +72,7 @@ mod tests {
             .find(|pylon| pylon.name == "5 Centerline")
             .expect("station 5");
         assert!(
-            centerline.accepts(WeaponCategory::Bomb),
+            centerline.accepts(ProjectileCategory::Bomb),
             "no accepts: every kind"
         );
     }

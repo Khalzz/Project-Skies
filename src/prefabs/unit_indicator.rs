@@ -22,7 +22,7 @@ use crate::game_settings::GAME_SETTINGS;
 use crate::prefabs::aircraft::aircraft::Aircraft;
 use crate::prefabs::camera::camera::Camera;
 use crate::prefabs::ground_unit::{Destroyed, GroundUnit};
-use crate::prefabs::missile::Missile;
+use crate::prefabs::projectile::missile::Missile;
 use crate::scenes::play::battleground::battleground::Player;
 use crate::scenes::play::battleground::battleground::Coalition;
 use crate::ui::{label, HUD_FONT};

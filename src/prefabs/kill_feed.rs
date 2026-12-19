@@ -1,6 +1,6 @@
 /*
     The kill feed, top right: who downed or damaged whom, each line on its own dark box for SECONDS, newest on top
-    - the old play scene's (scenes::play_old::ui::kill_feed), as a node of its own.
+    - the old play scene's, as a node of its own.
 
     Whoever gets hurt reports it (`report`): aircraft (prefabs::aircraft) and ground units (prefabs::ground_unit).
     Damage from one shooter to one target stays one line, its total adding up, so a burst of gun fire isn't a

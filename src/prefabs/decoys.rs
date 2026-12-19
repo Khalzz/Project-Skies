@@ -15,7 +15,7 @@ use pankarta_software::prelude::*;
 
 use crate::ext::emitters::{Emitter, ParticleEmitters};
 use crate::prefabs::aircraft::armament::Countermeasure;
-use crate::prefabs::missile::TargetTrack;
+use crate::prefabs::projectile::missile::TargetTrack;
 
 // A flare's heat at full burn (a jet on full afterburner is 12 - see missile::heat), how quickly it lights (s),
 // how long it burns (s)

@@ -1,5 +1,5 @@
 /*
-    The helmet-mounted display (the F-16's JHMCS): the old play scene's (scenes::play_old::hud's draw_hmd), moved
+    The helmet-mounted display: the old play scene's, moved
     onto the aircraft and drawn the HUD's way - collimated, at infinity, but fixed to the pilot's head instead of
     the jet: wherever the pilot looks, it's there.
 
@@ -28,7 +28,7 @@ use pankarta_software::prelude::App;
 use crate::prefabs::aircraft::avionics::fire_control::SEEKER_FIELD_DEG;
 use crate::prefabs::aircraft::avionics::hud::{self, deg, on_hud, Align, HudText, Optics, Symbology, COLOR};
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
-use crate::prefabs::stores::weapon::{Guidance, Seeker};
+use crate::prefabs::projectile::spec::Guidance;
 
 // The render sets it draws in (in the world, unmasked), registered by the scene and drawn with the HUD
 pub const HMD_LINES: &str = "helmet_lines";
@@ -120,7 +120,7 @@ impl Hmd {
         nose: Vector3<f32>,
         look: Vector3<f32>,
     ) -> Option<Boresight> {
-        let seeker = seeker.filter(|seeker| seeker.seeker == Seeker::InfraRed)?;
+        let seeker = seeker.filter(|seeker| seeker.is_infrared())?;
         if nose.angle(&look).to_degrees() > seeker.gimbal_limit_deg {
             Some(Boresight::PastGimbal)
         } else {

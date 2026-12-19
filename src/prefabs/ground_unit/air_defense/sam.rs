@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use nalgebra::{UnitQuaternion, Vector3};
 use pankarta_software::physics::compute_principal_inertia;
 use pankarta_software::prelude::*;
@@ -5,28 +7,31 @@ use pankarta_software::scene_manager::node::properties::Parent;
 
 use pankarta_software::visuals::thick_lines::{LineInstance, WidthUnit};
 
-use crate::prefabs::missile::{self, Missile};
-use crate::prefabs::stores::weapon::WeaponSpec;
+use crate::prefabs::projectile::missile::{self, Missile};
+use crate::prefabs::projectile::spec::ProjectileSpec;
 use super::radar::Radar;
+use crate::prefabs::radar::emitter::{Emitter, ThreatState};
+use crate::prefabs::radar::rwr::SAM_FIRE_CONTROL;
 use super::super::utils;
 use crate::scenes::play::battleground::battleground::Coalition;
 use super::super::Destroyed;
 
-/// How fast the cargo turns to aim at most (rad/s), and how quickly it gets up to that and back down from it
-/// (rad/s^2) - it eases in and out.
+/// How fast a movable launcher turns to aim at most (rad/s), and how quickly it gets up to that and back down from
+/// it (rad/s^2) - it eases in and out.
 const TURN_RATE: f32 = 0.25;
 const TURN_ACCEL: f32 = 0.2;
-/// Aimed when the cargo is within this of the target (rad) - then it can lock.
+/// A movable launcher is aimed when it's within this of the target (rad) - then it can lock.
 const AIMED: f32 = 0.05;
 /// Seconds aimed, in range, before it's locked.
 const LOCK_TIME: f32 = 2.0;
 /// How many missiles it carries, and how long it takes to ready the next one after a launch (s).
 const MISSILES: u32 = 6;
 const RELOAD_TIME: f32 = 12.0;
-/// The launcher's fixed pitch above the truck's level (deg), like the real one: it only turns round, never up or
-/// down - the jacks keep the truck level. And the speed the missile is pushed out at (m/s): a missile has no lift
-/// to speak of at launch, so it's thrown up and away.
-const LAUNCH_PITCH_DEG: f32 = 30.0;
+/// The launcher's pitch above the base's level (deg) when it's fixed and nothing says otherwise, and a movable
+/// one's at rest - the jacks keep the base level. The most a movable one raises (deg). And the speed the missile
+/// is pushed out at (m/s): a missile has no lift to speak of at launch, so it's thrown up and away.
+const DEFAULT_PITCH_DEG: f32 = 30.0;
+const MAX_PITCH_DEG: f32 = 85.0;
 const EJECT_SPEED: f32 = 40.0;
 /// The lock range if the missile's spec can't be read (m).
 const DEFAULT_LOCK_RANGE: f32 = 18_000.0;
@@ -63,9 +68,43 @@ pub(crate) fn link_line(app: &mut App, channel: &str, from: Vector3<f32>, to: Ve
     }
 }
 
+/// How the launcher sits on its base.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Launcher {
+    /// Turns on its base to aim at the target - round and up, easing in and out at `TURN_RATE` - and locks once
+    /// it's aimed.
+    Movable,
+    /// Never moves: a static base with the launcher set at `yaw_deg` (round from the base's front, + to the left)
+    /// and `pitch_deg` (above level). It locks on range alone - the missile does the steering once it's away.
+    Fixed { yaw_deg: f32, pitch_deg: f32 },
+}
+
+impl Default for Launcher {
+    fn default() -> Self {
+        Launcher::Fixed { yaw_deg: 0.0, pitch_deg: DEFAULT_PITCH_DEG }
+    }
+}
+
+impl Launcher {
+    // Its attitude on the base: facing the base's -Z, turned `yaw` round and raised `pitch` (rad)
+    fn attitude(yaw: f32, pitch: f32) -> UnitQuaternion<f32> {
+        UnitQuaternion::from_axis_angle(&Vector3::y_axis(), yaw) * UnitQuaternion::from_axis_angle(&Vector3::x_axis(), pitch)
+    }
+
+    // Where it sits before it's aimed anywhere
+    fn rest(self) -> UnitQuaternion<f32> {
+        match self {
+            Launcher::Movable => Self::attitude(0.0, DEFAULT_PITCH_DEG.to_radians()),
+            Launcher::Fixed { yaw_deg, pitch_deg } => Self::attitude(yaw_deg.to_radians(), pitch_deg.to_radians()),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Sam {
     pub integrated_radar: bool,
+    /// How the launcher sits on its base - fixed by default.
+    pub launcher: Launcher,
     pub detection_range: f32,
     /// Where it's turning to aim (world position) - none: stays as it is.
     aim: Option<Vector3<f32>>,
@@ -82,7 +121,7 @@ pub struct Sam {
     /// Runs while it's acquiring, for the line's flashing.
     flash: f32,
     /// The missile it carries (the AIM-9X - the only one there is for now).
-    spec: Option<WeaponSpec>,
+    spec: Option<Arc<ProjectileSpec>>,
     /// How many it has left.
     pub missiles: u32,
     /// Seconds left before it can launch again.
@@ -95,16 +134,17 @@ pub struct Sam {
 
 impl Sam {
     pub fn new(integrated_radar: bool, detection_range: f32) -> Self {
-        let spec = WeaponSpec::load("missiles/aim-9x").ok();
+        let spec = ProjectileSpec::get("missiles/aim-9x").ok().filter(|spec| spec.has_model());
         Sam {
             integrated_radar,
+            launcher: Launcher::default(),
             detection_range,
             aim: None,
             debug: false,
             links: Vec::new(),
             turn_speed: 0.0,
             lock: 0.0,
-            lock_range: spec.as_ref().map_or(DEFAULT_LOCK_RANGE, |spec| spec.guidance.lock_range),
+            lock_range: spec.as_ref().and_then(|spec| spec.guidance.as_ref()).map_or(DEFAULT_LOCK_RANGE, |guidance| guidance.lock_range()),
             flash: 0.0,
             spec,
             missiles: MISSILES,
@@ -112,6 +152,17 @@ impl Sam {
             held: 0.0,
             target: None,
         }
+    }
+
+    /// The same SAM with its launcher sat `launcher` on its base.
+    pub fn with_launcher(mut self, launcher: Launcher) -> Self {
+        self.launcher = launcher;
+        self
+    }
+
+    /// What it's aiming at, by node id - its fire control on it, what a radar warning receiver hears as a track.
+    pub fn target(&self) -> Option<&str> {
+        self.target.as_deref()
     }
 
     /// Its target is locked: aimed, in range for the missile, for long enough.
@@ -204,7 +255,7 @@ impl Sam {
             .with_property(colliders)
             .with_property(model());
 
-        let node = node.with_child(cargo());
+        let node = node.with_child(cargo(self.launcher.rest()));
         let node = if self.integrated_radar {
             node.with_child(utils::sensor(self.detection_range))
         } else {
@@ -214,10 +265,11 @@ impl Sam {
     }
 }
 
-/// The launcher, built after the NASAMS one: a cradle carrying six canisters (3 wide, 2 high) with their muzzle
-/// caps at the front, on trunnions. Its own node, turning on the chassis (the truck itself keeps its heading),
-/// pivoting where it sits so it swings round and up to aim. Fires along its -Z, out of `CARGO_END`.
-fn cargo() -> Node {
+/// The launcher: a cradle carrying six canisters (3 wide, 2 high) with their muzzle
+/// caps at the front, on trunnions. Its own node, pivoting where it sits on the base (the base itself keeps its
+/// heading) - starting at `rest`, and turning round and up to aim if it's movable (see `Launcher`). Fires along
+/// its -Z, out of `CARGO_END`.
+fn cargo(rest: UnitQuaternion<f32>) -> Node {
     let dark = Material::standard().color(Color::Rgb(30, 30, 30));
     let steel = Material::standard().color(Color::Rgb(60, 65, 55));
     let cap = Material::standard().color(Color::Rgb(150, 155, 135));
@@ -315,8 +367,8 @@ fn cargo() -> Node {
     Node::new("cargo")
         .with_property(Transform3D {
             position: CARGO_PIVOT,
-            // At rest it's already at its launch pitch, nose up and facing the front of the truck's -Z
-            rotation: UnitQuaternion::from_axis_angle(&Vector3::x_axis(), LAUNCH_PITCH_DEG.to_radians()),
+            // At rest: a fixed one already where it launches from, a movable one nose up, facing the base's -Z
+            rotation: rest,
             ..Default::default()
         })
         .with_property(model)
@@ -448,19 +500,37 @@ impl Behavior for Sam {
         let Some(current) = scene.child(&node.id, "cargo").and_then(|c| c.get_property::<Parent>()).map(|p| p.local.rotation) else {
             return;
         };
-        // The launcher never turns: it stays at its rest attitude, nose up at the launch pitch, facing the truck's
-        // -Z. The missile does the steering once it's away.
         let pivot = unit.position + unit.rotation * CARGO_PIVOT;
-        let turned = UnitQuaternion::from_axis_angle(&Vector3::x_axis(), LAUNCH_PITCH_DEG.to_radians());
-        let _ = current;
-        self.turn_speed = 0.0;
+        // The target from the pivot, in the base's own frame
+        let toward = unit.rotation.inverse() * (target - pivot);
+        let (turned, aimed) = match self.launcher {
+            // Fixed: it stays where it's set. The missile does the steering once it's away
+            Launcher::Fixed { .. } => {
+                self.turn_speed = 0.0;
+                (self.launcher.rest(), true)
+            }
+            // Movable: round and up toward the target, easing in and out, the pitch kept between level and
+            // MAX_PITCH_DEG
+            Launcher::Movable => {
+                let yaw = (-toward.x).atan2(-toward.z);
+                let pitch = toward.y.atan2(toward.x.hypot(toward.z)).clamp(0.0, MAX_PITCH_DEG.to_radians());
+                let wanted = Launcher::attitude(yaw, pitch);
+                let left = current.angle_to(&wanted);
+                // As fast as it can go and still stop on it
+                self.turn_speed = (self.turn_speed + TURN_ACCEL * dt).min(TURN_RATE).min((2.0 * TURN_ACCEL * left).sqrt());
+                let step = (self.turn_speed * dt).min(left);
+                let turned = if left > 1e-5 { current.slerp(&wanted, step / left) } else { wanted };
+                let pointing = turned * -Vector3::z();
+                (turned, toward.norm() > 0.0 && pointing.angle(&toward) <= AIMED)
+            }
+        };
         if let Some(parent) = scene.child_mut(&node.id, "cargo").and_then(|c| c.get_property_mut::<Parent>()) {
             parent.local.rotation = turned;
         }
 
         // Aimed and in the missile's range for long enough: locked. Out of either it lets go, twice as fast
         let in_range = (target - pivot).norm() <= self.lock_range;
-        if in_range {
+        if in_range && aimed {
             self.lock = (self.lock + dt).min(LOCK_TIME);
         } else {
             self.lock = (self.lock - 2.0 * dt).max(0.0);
@@ -480,7 +550,9 @@ impl Behavior for Sam {
             let along = unit.rotation * (turned * -Vector3::z());
             let attitude = UnitQuaternion::face_towards(&along, &Vector3::y());
             let velocity = app.physics.body(&node.id).map_or(Vector3::zeros(), |body| *body.linvel()) + along * EJECT_SPEED;
-            scene.spawn(missile::missile(&node.id, spec.clone(), from, attitude, velocity, Some(id.clone())));
+            // The cache's: its data.ron's latest (see stores::watch)
+            let spec = ProjectileSpec::get(&spec.id).unwrap_or_else(|_| spec.clone());
+            scene.spawn(missile::missile(&node.id, spec, from, attitude, velocity, Some(id.clone())));
             self.missiles -= 1;
             self.reload = RELOAD_TIME;
             self.held = 0.0;
@@ -501,5 +573,20 @@ impl Behavior for Sam {
             };
             link_line(app, LINK_GIZMOS, from, target, color, width);
         }
+    }
+}
+
+// What an RWR hears of it (radar/emitter.rs): its fire control, a track on what it's aiming at
+impl Emitter for Sam {
+    fn signal(&self) -> String {
+        SAM_FIRE_CONTROL.to_owned()
+    }
+
+    fn airborne(&self) -> bool {
+        false
+    }
+
+    fn on(&self, own: &str, _source: &str) -> Option<ThreatState> {
+        (self.target() == Some(own)).then_some(ThreatState::Track)
     }
 }

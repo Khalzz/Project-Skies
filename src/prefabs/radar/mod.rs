@@ -2,12 +2,16 @@
     Radars: what every radar shares, whatever carries it.
 
     - scan.rs: where the beam went this frame - the slices of sky it swept (`Sweep`), and the fighter's back and
-      forth search scan (`Raster`).
+      forth search scan (`Raster`), the ground antenna's `Spin`, a seeker's `Stare`.
+    - sensor.rs: what every radar's beam does - range, the slices it swept, line of sight, the notch - and the
+      paints it makes (`RadarSensor`), whatever moves the beam.
     - contacts.rs: what the beam painted - contacts, IFF, velocity, lost contacts - and `SensorTrack`, what a radar
       tells others.
+    - lock.rs: one contact a radar keeps its beam on (`Lock`) - the jet's lock, a missile's seeker.
     - airborne.rs: the jet's radar, read from the plane's `radar.ron`, and its cursor.
     - measure.rs: what a paint measures - never exactly where the target is.
     - datalink.rs: every radar's tracks shared with the rest of its coalition.
+    - emitter.rs: what a radar sends out as whoever it's on hears it (`Emitter`) - what the RWR (rwr.rs) listens to.
     - scope.rs: the jet radar's top-down picture (B-scope), drawn on screen in F5's radars view.
 
     The ground search radar (ground_unit/air_defense/radar.rs) spins its antenna and uses the same contact table.
@@ -16,15 +20,20 @@
 pub mod airborne;
 pub mod contacts;
 pub mod datalink;
+pub mod emitter;
+pub mod lock;
 pub mod measure;
+pub mod rwr;
 pub mod scan;
 pub mod scope;
+pub mod sensor;
 
 use nalgebra::Vector3;
 use pankarta_software::physics::PhysicsWorld;
 
 pub use airborne::{AircraftRadar, RadarSpec};
 pub use contacts::{ContactTable, Identity, SensorTrack};
+pub use sensor::{Candidate, MountPose, RadarSensor, Refused, SensorSpec};
 
 use crate::scenes::play::battleground::battleground::Coalition;
 

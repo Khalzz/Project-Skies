@@ -12,11 +12,11 @@ use crate::prefabs::aircraft::powerplant::EngineRole;
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
 use crate::prefabs::aircraft::armament::{Armament, Countermeasure};
 use crate::prefabs::aircraft::armament::countermeasures::Release;
-use crate::scenes::play_old::map::Difficulty;
+use crate::prefabs::plane::ai::pilot_skill::Difficulty;
 use crate::prefabs::decoys;
 use crate::prefabs::aircraft::damage::{self, effects as damage_effects, Damage, Event, Fate};
-use crate::prefabs::bombs;
-use crate::prefabs::bullets;
+use crate::prefabs::projectile::bomb;
+use crate::prefabs::projectile::bullet;
 use crate::prefabs::ground_unit::GroundUnit;
 use crate::prefabs::kill_feed::{self, Report};
 use crate::ext::emitters::{Emitter as GameEmitter, ParticleEmitters};
@@ -24,8 +24,9 @@ use crate::prefabs::aircraft::avionics::fire_control::{Contact, OwnShip};
 use crate::prefabs::aircraft::avionics::tms::TmsInput;
 use crate::prefabs::aircraft::avionics::weapons::{MarkCommand, MasterMode, RadarCommand, WeaponInput};
 use crate::prefabs::loadout::{Loadout, LoadoutSetup};
-use crate::prefabs::missile::{self, fuze::{self, FuzeCollider}, heat, TargetTrack};
+use crate::prefabs::projectile::missile::{self, fuze::{self, FuzeCollider}, heat, TargetTrack};
 use crate::prefabs::stores::dropped::dropped;
+use crate::prefabs::projectile::spec::ProjectileSpec;
 use crate::prefabs::stores::StoreCategory;
 use crate::prefabs::aircraft::vapor::Vapor;
 use crate::prefabs::aircraft::water::Water;
@@ -33,9 +34,9 @@ use crate::prefabs::world::atmosphere::Atmosphere;
 use crate::prefabs::camera::camera_view::{CameraKind, Cameras};
 use crate::scenes::play::battleground::battleground::{Coalition, Player};
 use crate::ext::input::InputExt;
-use crate::prefabs::missile::airspace::{Airspace, AIRSPACE};
+use crate::prefabs::projectile::missile::airspace::{Airspace, AIRSPACE};
 use crate::prefabs::aircraft::avionics::mfd::pages::{PageInputs, Station};
-use crate::prefabs::radar::{self, airborne::{Candidate, MountPose, RadarInput, RADAR_NODE}, datalink::{Datalink, LinkTrack}, AircraftRadar};
+use crate::prefabs::radar::{self, airborne::{RadarInput, RADAR_NODE}, datalink::{Datalink, LinkTrack}, AircraftRadar, Candidate, MountPose};
 use pankarta_software::scene_manager::node::properties::Parent;
 
 /*
@@ -279,13 +280,13 @@ impl Aircraft {
     fn gun_emitters(&self, node: Node) -> Node {
         let Some(gun) = &self.armament.gun else { return node };
         let along_nose = UnitQuaternion::from_axis_angle(&Vector3::y_axis(), PI);
-        let tracers = bullets::tracers(gun.rounds_per_second, gun.muzzle_velocity);
-        // The tracers start out ahead along the line of fire (see bullets::TRACER_START), the flash at the muzzle
-        let tracers_from = gun.muzzle + Vector3::new(0.0, 0.0, -bullets::TRACER_START);
+        let tracers = bullet::tracers(gun.rounds_per_second, gun.muzzle_velocity);
+        // The tracers start out ahead along the line of fire (see bullet::TRACER_START), the flash at the muzzle
+        let tracers_from = gun.muzzle + Vector3::new(0.0, 0.0, -bullet::TRACER_START);
         node.with_property(
             ParticleEmitters::new()
                 .add(GUN_TRACERS, GameEmitter::particles(tracers).at(tracers_from).facing(along_nose).disabled())
-                .add(GUN_FLASH, GameEmitter::particles(bullets::flash()).at(gun.muzzle).facing(along_nose).disabled()),
+                .add(GUN_FLASH, GameEmitter::particles(bullet::flash()).at(gun.muzzle).facing(along_nose).disabled()),
         )
     }
 
@@ -620,7 +621,7 @@ impl Aircraft {
             radar_locked: self.radar.as_ref().is_some_and(|radar| radar.locked().is_some()),
             hsd_worked: self.avionics.mfds.as_ref().is_some_and(|mfds| mfds.hsd_worked()),
         };
-        // The gun: its rounds out of the muzzle along the nose, flying on their own from there (see prefabs::bullets).
+        // The gun: its rounds out of the muzzle along the nose, flying on their own from there (see prefabs::projectile::bullet).
         // Armed in A-A or A-G only (NAV is safe), and only in the air
         let gun_armed = self.avionics.weapons.mode != MasterMode::Nav && airborne;
         if let Some(gun) = self.armament.gun.as_mut() {
@@ -629,7 +630,7 @@ impl Aircraft {
                 let muzzle = transform.position + transform.rotation * gun.muzzle;
                 let along = transform.rotation * -Vector3::z();
                 let gravity = app.physics.gravity();
-                bullets::fire(scene, &node.id, muzzle, velocity, along, gun.muzzle_velocity, count, gravity, app.time.delta_time);
+                bullet::fire(scene, &node.id, muzzle, velocity, along, gun.muzzle_velocity, count, gravity, app.time.delta_time);
             }
         }
         // Flares and chaff: what a press lets go (any time), and letting them go (in the air only - on the ground
@@ -670,7 +671,8 @@ impl Aircraft {
             })
             .collect();
         let Some(loadout) = node.get_property_mut::<Loadout>() else { return };
-        let launch = self.avionics.weapons.update(input, &own, &contacts, loadout, self.armament.gun.is_some(), true, app.time.delta_time);
+        let radar_lock = self.radar.as_ref().and_then(|radar| radar.locked());
+        let launch = self.avionics.weapons.update(input, radar_lock, &own, &contacts, loadout, self.armament.gun.is_some(), true, app.time.delta_time);
         // The TMS on the radar: its lock taken or let go
         if let (Some(radar), Some(command)) = (self.radar.as_mut(), self.avionics.weapons.radar_command) {
             match command {
@@ -717,11 +719,13 @@ impl Aircraft {
             match (&store.store.weapon, store.store.category) {
                 (Some(weapon), StoreCategory::Missile) => {
                     let attitude = rotation * UnitQuaternion::from_axis_angle(&Vector3::y_axis(), PI);
-                    scene.spawn(missile::missile(&node.id, weapon.clone(), position, attitude, velocity, target));
+                    // The cache's: its data.ron's latest, if it's been edited since it was hung (see stores::watch)
+                    let weapon = ProjectileSpec::get(&weapon.id).unwrap_or_else(|_| weapon.clone());
+                    scene.spawn(missile::missile(&node.id, weapon, position, attitude, velocity, target));
                 }
                 (_, StoreCategory::Bomb) => {
-                    let leaving = bombs::release_velocity(velocity, transform.rotation);
-                    scene.spawn(bombs::bomb(&node.id, store.store.clone(), position, rotation, leaving));
+                    let leaving = bomb::release_velocity(velocity, transform.rotation);
+                    scene.spawn(bomb::bomb(&node.id, store.store.clone(), position, rotation, leaving));
                 }
                 _ => {
                     // Pushed off down and away, nose dropping a little
@@ -951,6 +955,19 @@ impl Behavior for Aircraft {
         }
         let piloted = flown && node.get_property::<Player>().is_some();
         self.run_radar(node, scene, app, piloted);
+        // The radar warning receiver: what the player's jet hears of the radars on it (nobody sees an AI's)
+        if let Some(rwr) = self.avionics.rwr.as_mut() {
+            let listening = node.get_property::<Player>().is_some() && !self.damage.wrecked();
+            if listening {
+                let heard = crate::prefabs::radar::rwr::listen(&node.id, scene.nodes());
+                rwr.update(&heard, app.time.delta_time);
+            } else {
+                rwr.clear();
+            }
+            // Its tones: heard while it listens and the game runs
+            let position = node.get_property::<Transform3D>().map_or(Vector3::zeros(), |transform| transform.position);
+            rwr.sound(&mut app.audio, position, listening && !app.time.is_paused(), crate::game_settings::cockpit_volume());
+        }
         self.light_gun(node);
         Aircraft::hide_plumes(node, scene);
         self.show_chocks(node, scene);
@@ -963,6 +980,7 @@ impl Behavior for Aircraft {
 
         let player = node.get_property::<Player>().is_some();
         let coalition = node.get_property::<Coalition>().copied();
+        let pose = node.get_property::<Transform3D>().map(|transform| (transform.position, transform.rotation));
         // The stations, for the weapons page: the player's only (nobody sees an AI's screens)
         let stations: Vec<Station> = match node.get_property::<Loadout>().filter(|_| player) {
             Some(loadout) => {
@@ -987,7 +1005,11 @@ impl Behavior for Aircraft {
             // The cockpit's screens, on the player's jet: what its radar sees, and the rest
             if let Some(mfds) = self.avionics.mfds.as_mut() {
                 let picture = if player { self.radar.as_ref().and_then(|radar| radar.picture()) } else { None };
-                let inputs = PageInputs { radar: picture.as_ref(), coalition, stations: &stations, ..Default::default() };
+                let rwr = match (self.avionics.rwr.as_ref(), pose) {
+                    (Some(rwr), Some((position, rotation))) if player => Some(rwr.picture(position, rotation)),
+                    _ => None,
+                };
+                let inputs = PageInputs { radar: picture.as_ref(), coalition, stations: &stations, rwr: rwr.as_ref(), ..Default::default() };
                 mfds.show(app, model, &inputs, player);
             }
         }

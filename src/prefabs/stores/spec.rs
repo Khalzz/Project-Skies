@@ -25,7 +25,8 @@ use nalgebra::{UnitQuaternion, Vector3};
 use pankarta_software::prelude::*;
 use serde::Deserialize;
 
-use crate::prefabs::stores::weapon::{Warhead, WeaponModel, WeaponSpec, WEAPONS_DIR};
+use crate::prefabs::stores::carried::Carried;
+use crate::prefabs::projectile::spec::{Warhead, ProjectileModel, ProjectileSpec, WEAPONS_DIR};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum StoreCategory {
@@ -61,28 +62,13 @@ pub struct Shape {
 
 #[derive(Clone, Debug)]
 pub enum StoreModel {
-    File(WeaponModel),
+    File(ProjectileModel),
     Shape(Shape),
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-struct Carried {
-    #[serde(default)]
-    tags: Vec<String>,
-    drag_area: Option<f32>,
-    hang: Option<f32>,
-}
-
-// A weapon's data.ron read for its `carried` block only
-#[derive(Deserialize)]
-struct WeaponCarried {
-    #[serde(default)]
-    carried: Carried,
 }
 
 #[derive(Deserialize)]
 struct StoreData {
-    model: Option<WeaponModel>,
+    model: Option<ProjectileModel>,
     shape: Option<Shape>,
     mass: f32,
     #[serde(default)]
@@ -101,8 +87,8 @@ pub struct StoreSpec {
     pub drag_area: f32, // m², while carried
     pub hang: f32,      // m below its hardpoint
     pub model: StoreModel,
-    pub weapon: Option<WeaponSpec>, // how it flies once it's fired (missiles)
-    pub warhead: Option<Warhead>,   // a dumb bomb's (see prefabs::bombs)
+    pub weapon: Option<Arc<ProjectileSpec>>, // how it flies once it's fired (missiles)
+    pub warhead: Option<Warhead>,   // a dumb bomb's (see prefabs::projectile::bomb)
     pub fall_drag: f32,             // m², a dumb bomb falling
 }
 
@@ -126,24 +112,31 @@ impl StoreSpec {
         Ok(spec)
     }
 
+    // Read `id` again and put it in the cache in place of the one there - a missile's weapon has to be reloaded
+    // first, it's made from that (see stores::watch)
+    pub fn reload(id: &str) -> Result<(), String> {
+        let spec = Arc::new(StoreSpec::read(id)?);
+        cache().lock().unwrap().insert(id.to_owned(), spec);
+        Ok(())
+    }
+
+    // Every store read so far, by id
+    pub fn cached_ids() -> Vec<String> {
+        cache().lock().unwrap().keys().cloned().collect()
+    }
+
     pub fn read(id: &str) -> Result<StoreSpec, String> {
         let folder = Path::new(WEAPONS_DIR).join(id);
         let category_folder = id.split('/').next().unwrap_or_default();
         let category = StoreCategory::from_folder(category_folder).ok_or_else(|| {
             format!("store '{id}': '{category_folder}' isn't a store category (missiles, bombs, fuel_tanks or pods)")
         })?;
-        let data_path = folder.join("data.ron");
-        let text = std::fs::read_to_string(&data_path)
-            .map_err(|error| format!("store '{id}': couldn't read {}: {error}", data_path.display()))?;
         let label = id.rsplit('/').next().unwrap_or(id).to_uppercase();
 
         // Bombs are dumb: nothing flies them but the air, so they read like any other store, plus a warhead
         if category == StoreCategory::Missile {
-            let weapon = WeaponSpec::read(id)?;
-            let carried = ron_options()
-                .from_str::<WeaponCarried>(&text)
-                .map_err(|error| format!("store '{id}': its carried block isn't valid: {error}"))?
-                .carried;
+            let weapon = ProjectileSpec::get(id)?;
+            let carried = weapon.carried.clone();
             let radius = weapon.aero.diameter / 2.0;
             return Ok(StoreSpec {
                 id: id.to_owned(),
@@ -162,6 +155,9 @@ impl StoreSpec {
             });
         }
 
+        let data_path = folder.join("data.ron");
+        let text = std::fs::read_to_string(&data_path)
+            .map_err(|error| format!("store '{id}': couldn't read {}: {error}", data_path.display()))?;
         let data: StoreData = ron_options()
             .from_str(&text)
             .map_err(|error| format!("store '{id}': {} isn't valid: {error}", data_path.display()))?;
@@ -215,7 +211,7 @@ impl StoreSpec {
 
     /*
         What it looks like, its nose along -Z like an aircraft's. `model_rotation` turns it that way: a weapon's
-        model is built nose +Z (see WeaponModel::rotation), so it's turned round; a shape is built that way.
+        model is built nose +Z (see ProjectileModel::rotation), so it's turned round; a shape is built that way.
     */
     pub fn model(&self) -> Model {
         match &self.model {

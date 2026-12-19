@@ -10,8 +10,6 @@ use std::sync::{LazyLock, RwLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::scenes::play_old::map::Difficulty;
-
 /// Where the profiles are kept.
 pub const SKILLS_FILE: &str = "assets/pilot_skills.ron";
 
@@ -186,5 +184,26 @@ impl Difficulty {
     /// This skill level's pilot, as the profiles have it now.
     pub fn skill(self) -> PilotSkill {
         skills().get(self)
+    }
+}
+
+/// A bot's skill - which profile it flies with (see `PilotSkill`).
+#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Difficulty {
+    Beginner,
+    #[default]
+    Medium,
+    Ace,
+}
+
+impl Difficulty {
+    pub const ALL: [Difficulty; 3] = [Difficulty::Beginner, Difficulty::Medium, Difficulty::Ace];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Difficulty::Beginner => "Beginner",
+            Difficulty::Medium => "Medium",
+            Difficulty::Ace => "Ace",
+        }
     }
 }

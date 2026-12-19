@@ -5,7 +5,7 @@
 
     `Splashes` sits on the world node and watches every moving body each physics step: the lowest point of its
     colliders going from over the sea to under it is the splash. Out of the water again (by `REARM` m), it can
-    splash again. Bullets aren't bodies; they splash on their own (bullets::effects).
+    splash again. Bullets aren't bodies; they splash on their own (bullet::effects).
 */
 
 use std::collections::HashMap;

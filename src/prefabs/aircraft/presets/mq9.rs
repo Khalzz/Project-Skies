@@ -34,7 +34,7 @@ use crate::prefabs::aircraft::powerplant::{Engine, EngineRole, Spool, ThrustMap,
 use crate::prefabs::aircraft::sensors::sensors::Sensors;
 use crate::prefabs::aircraft::vapor::Vapor;
 use crate::prefabs::camera::camera_view::{CameraView, Cameras};
-use crate::prefabs::missile::fuze::FuzeCollider;
+use crate::prefabs::projectile::missile::fuze::FuzeCollider;
 
 const MASS: f32 = 2223.0;
 const WING_SPAN: f32 = 9.6; // each side

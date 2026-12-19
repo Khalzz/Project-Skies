@@ -1,6 +1,6 @@
 /*
     The weapons system (the stores management and fire control): the weapon picked, the seeker and its lock,
-    the trigger - the old play scene's (scenes::play_old::armament), moved onto the aircraft.
+    the trigger - the old play scene's, moved onto the aircraft.
 
     - The master mode first: NAV (no weapons), A-A (master_mode_aa, 1) or A-G (master_mode_ag, 2) - the same
       key again goes back to NAV. Each mode keeps what was set in it: going back to A-A or A-G picks the weapon
@@ -27,6 +27,11 @@
       cursor over a contact, locks the radar on it - not a seeker's lock, nothing to launch at yet, but it stays
       through every mode change until TMS down (tapped with no seeker lock to let go first, or held) or the radar
       loses it. The weapons system only says so (`radar_command`); the radar does it.
+    - The radar's lock handed off: with a radar missile picked (an AIM-120), what the radar's locked on is its
+      seeker's lock too - the HUD's lock box, the range scale, the launch - while it's inside the missile's
+      gimbal limit and lock range. The radar picks it: locked on another, the seeker follows; unlocked (TMS down
+      goes to the radar, not the seeker, then), it's let go. Without a radar lock the seeker locks by itself,
+      like a heat seeker's.
     - The HSD worked (the screen the DMS picked shows it, see mfd): TMS up and down are its - up marks the track
       under its cursor, down lets the mark go (`mark_command`). A mark is only "there's one there": nothing locks
       or launches at it. Left and right still work the seeker.
@@ -43,7 +48,7 @@ use nalgebra::Vector3;
 use crate::prefabs::aircraft::avionics::fire_control::{self, Contact, FireControl, OwnShip, MIN_RANGE};
 use crate::prefabs::aircraft::avionics::tms::{Tms, TmsDirection, TmsEvent, TmsInput};
 use crate::prefabs::loadout::Loadout;
-use crate::prefabs::stores::weapon::{Guidance, Seeker};
+use crate::prefabs::projectile::spec::{ActiveRadar, Guidance, Seeker};
 use crate::prefabs::stores::{StoreCategory, StoreSpec};
 
 pub const GUN: &str = "GUN"; // the gun's entry among the A-A weapons
@@ -57,12 +62,10 @@ pub const GUN_MAX_RANGE: f32 = 1_200.0;
 // The radar in its air combat modes, as a seeker the fire control can lock with
 fn gun_radar() -> Guidance {
     Guidance {
-        seeker: Seeker::ActiveRadar,
-        lock_range: GUN_LOCK_RANGE,
+        seeker: Seeker::ActiveRadar(ActiveRadar { lock_range: GUN_LOCK_RANGE }),
         gimbal_limit_deg: GUN_LOCK_GIMBAL,
         navigation_constant: 0.0,
         guidance_delay: 0.0,
-        flare_resistance: 1.0,
         turnaround_time: 0.0,
         turnaround_rate_deg: 0.0,
     }
@@ -152,6 +155,7 @@ pub struct Weapons {
     launch_spent: bool,
     tms: Tms,
     vertical_scan: bool,
+    handed_off: bool, // the seeker's lock is the radar's, handed to a radar missile - not the pilot's own
     last_fired_side: f32,
     clock: f32,
     seeker: Option<Guidance>, // the selected weapon's seeker, as of the last update
@@ -174,6 +178,7 @@ impl Weapons {
             launch_spent: false,
             tms: Tms::new(),
             vertical_scan: false,
+            handed_off: false,
             last_fired_side: 0.0,
             clock: 0.0,
             seeker: None,
@@ -192,6 +197,7 @@ impl Weapons {
         self.fire_control.drop_locks();
         self.fire_control.scan = false;
         self.vertical_scan = false;
+        self.handed_off = false;
     }
 
     // The gun's the weapon picked (in A-A)
@@ -217,6 +223,7 @@ impl Weapons {
     pub fn update(
         &mut self,
         input: WeaponInput,
+        radar_lock: Option<&str>, // what the radar's locked on, by name - handed to a radar missile's seeker
         own: &OwnShip,
         contacts: &[Contact],
         loadout: &Loadout,
@@ -283,7 +290,7 @@ impl Weapons {
         let picked = self.selected.as_ref().and_then(|selected| kinds.iter().find(|(kind, _)| kind.id == *selected));
         // In dogfight the heat seeker's up beside the gun, whichever of the two is picked
         let heat_seeking = |(store, _): &&(Arc<StoreSpec>, _)| {
-            store.weapon.as_ref().is_some_and(|weapon| weapon.guidance.seeker == Seeker::InfraRed)
+            store.weapon.as_ref().and_then(|weapon| weapon.guidance.as_ref()).is_some_and(Guidance::is_infrared)
         };
         let selected = if self.dogfight() {
             picked.filter(heat_seeking).or_else(|| kinds.iter().find(heat_seeking)).or(picked)
@@ -308,20 +315,20 @@ impl Weapons {
         let missile_seeker = selected
             .as_ref()
             .and_then(|(store, _)| store.weapon.as_ref().filter(|_| store.category == StoreCategory::Missile))
-            .filter(|weapon| weapon.guidance.seeker != Seeker::None)
-            .map(|weapon| weapon.guidance.clone());
+            .and_then(|weapon| weapon.guidance.clone());
         self.seeker = missile_seeker.clone();
         let seeker = if gun_only { Some(gun_radar()) } else { missile_seeker };
 
         // SCAN's a heat seeker's
-        let heat_seeker = !gun_only && seeker.as_ref().is_some_and(|seeker| seeker.seeker == Seeker::InfraRed);
+        let heat_seeker = !gun_only && seeker.as_ref().is_some_and(Guidance::is_infrared);
         if !heat_seeker {
             self.fire_control.scan = false;
         }
         // Where the radar takes the TMS: NAV and the A-A radar page
         let radar_page = self.mode == MasterMode::Nav || (self.mode == MasterMode::AirToAir && !self.aa_dogfight);
         for event in self.tms.update(input.tms, dt) {
-            let seeker_busy = self.fire_control.seeker_target.is_some() || self.vertical_scan;
+            // A lock handed off by the radar isn't the seeker's own to let go: TMS down unlocks the radar
+            let seeker_busy = (self.fire_control.seeker_target.is_some() && !self.handed_off) || self.vertical_scan;
             match event {
                 TmsEvent::Tap(TmsDirection::Up) | TmsEvent::Hold(TmsDirection::Up) if input.hsd_worked => {
                     self.mark_command = Some(MarkCommand::Mark);
@@ -388,11 +395,28 @@ impl Weapons {
             }
             _ => self.vertical_scan = false,
         }
+        // The hand-off: a radar missile's seeker takes the radar's lock - every frame, so it follows the radar
+        // onto another target, and fire_control.update lets it go (till the next frame) while it's past the
+        // missile's gimbal limit or lock range. The radar's let go: so is the lock it handed off
+        let radar_missile = !gun_only && seeker.as_ref().is_some_and(Guidance::is_radar);
+        match radar_lock.filter(|_| radar_missile) {
+            Some(target) => {
+                self.fire_control.seeker_target = Some(target.to_owned());
+                self.fire_control.scan = false;
+                self.vertical_scan = false;
+                self.handed_off = true;
+            }
+            None if self.handed_off => {
+                self.fire_control.drop_locks();
+                self.handed_off = false;
+            }
+            None => {}
+        }
         self.fire_control.update(own, contacts, seeker.as_ref(), dt);
 
         let locked = self.fire_control.locked(contacts, own).map(str::to_owned);
         let locked_contact = locked.as_ref().and_then(|name| contacts.iter().find(|contact| contact.name == *name));
-        let lock_range = seeker.as_ref().map_or(0.0, |seeker| seeker.lock_range);
+        let lock_range = seeker.as_ref().map_or(0.0, Guidance::lock_range);
         let range_to = |contact: &Contact| (contact.position - own.position).magnitude();
         let shoot = locked_contact.is_some_and(|contact| match gun_only {
             true => (GUN_MIN_RANGE..=GUN_MAX_RANGE).contains(&range_to(contact)),

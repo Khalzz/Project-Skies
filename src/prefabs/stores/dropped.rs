@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use nalgebra::{Point3, UnitQuaternion, Vector3};
 use pankarta_software::prelude::*;
 
-use crate::prefabs::missile::ground::{Ground, PhysicsGround};
+use crate::prefabs::projectile::missile::ground::{Ground, PhysicsGround};
 use crate::prefabs::stores::spec::StoreSpec;
 
 const LIFETIME: f32 = 180.0; // s, falling and lying on the ground

@@ -10,7 +10,7 @@ use super::fuel::FuelSpec;
 use super::gear_spec::GearSpec;
 use super::effects::EffectSpec;
 use super::pylon_spec::{self, PylonSpec};
-use crate::scenes::play_old::weapon::countermeasures::CountermeasureSpec;
+use super::countermeasure_spec::CountermeasureSpec;
 
 /// Where every plane's folder lives - one folder per plane, named after it
 /// (`assets/planes/f16/`), each with its own `data.ron` (see

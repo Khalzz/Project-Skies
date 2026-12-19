@@ -1,7 +1,7 @@
 /*
     The gun: where its muzzle is on the jet, the rounds in its drum, how fast it fires them and how fast they leave.
     `trigger` is held or not every frame and says how many rounds went this frame; the rounds themselves fly on
-    their own once they're out (see prefabs::bullets).
+    their own once they're out (see prefabs::projectile::bullet).
 */
 
 use nalgebra::Vector3;

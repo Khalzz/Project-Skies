@@ -55,6 +55,12 @@ pub struct GameSettings {
     /// Controller: where the throttle lever's stops sit - see `ThrottleStops`.
     /// Read when an aircraft is made, so a change applies from the next one.
     pub throttle_stops: ThrottleStops,
+    /// Audio: every sound in the game, 0..1 - the engine's master volume,
+    /// pushed to it by `apply_audio`.
+    pub master_volume: f32,
+    /// Audio: the cockpit's own sounds (the RWR's tones), 0..1, under the
+    /// master - read by the jet each frame (see `cockpit_volume`).
+    pub cockpit_volume: f32,
 }
 
 /// Where the throttle lever's sections sit, as positions along its travel
@@ -303,7 +309,14 @@ pub static GAME_SETTINGS: Mutex<GameSettings> = Mutex::new(GameSettings {
     water: WaterQuality::LOW,
     head_tracking: default_head_tracking(),
     throttle_stops: ThrottleStops::DEFAULT,
+    master_volume: 1.0,
+    cockpit_volume: 1.0,
 });
+
+/// How loud the cockpit's sounds are now, 0..1 (before the master volume).
+pub fn cockpit_volume() -> f32 {
+    GAME_SETTINGS.lock().unwrap().cockpit_volume
+}
 
 /// Pushes the settings the engine itself holds (not read by gameplay code
 /// each frame) to it - called whenever the Settings menu changes one.
@@ -313,10 +326,18 @@ pub fn apply(app: &mut App) {
         (settings.vsync, settings.shadows.shadows())
     };
     app.gpu.set_vsync(vsync);
+    apply_audio(app);
     // Only re-made when the maps' size or count changed (see set_shadows)
     if app.environment.shadows() != shadows {
         app.environment.set_shadows(shadows);
     }
+}
+
+/// Pushes the master volume to the engine - its own, so a volume slider's
+/// drag doesn't touch the video settings every frame.
+pub fn apply_audio(app: &mut App) {
+    let master = GAME_SETTINGS.lock().unwrap().master_volume;
+    app.audio.set_master_volume(master);
 }
 
 #[cfg(test)]

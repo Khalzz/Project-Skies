@@ -119,6 +119,8 @@ pub fn load_trimesh_geometry(path: &str) -> anyhow::Result<(Vec<Vector3<f32>>, V
 pub struct Part {
     pub key: String,
     pub vertices: Vec<(Vector3<f32>, [f32; 2])>,
+    /// Which way each vertex faces (in the model, as `vertices`) - empty when the model has no normals.
+    pub normals: Vec<Vector3<f32>>,
 }
 
 /// The part of the object `node_name` in the model file at `path` drawn with
@@ -169,9 +171,14 @@ pub fn part_with_material(path: &Path, node_name: &str, material: &str) -> anyho
         .map(|points| points.map(|point| translation + rotation * scale.component_mul(&Vector3::from(point))).collect())
         .unwrap_or_default();
     let uvs: Vec<[f32; 2]> = reader.read_tex_coords(0).map(|uvs| uvs.into_f32().collect()).unwrap_or_default();
+    let normals: Vec<Vector3<f32>> = reader
+        .read_normals()
+        .map(|normals| normals.map(|normal| (rotation * Vector3::from(normal)).normalize()).collect())
+        .unwrap_or_default();
     Ok(Part {
         key: if index == 0 { node_name.to_owned() } else { format!("{node_name}#prim{index}") },
         vertices: positions.into_iter().zip(uvs).collect(),
+        normals,
     })
 }
 

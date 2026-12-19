@@ -15,7 +15,7 @@ use crate::prefabs::ground_unit::{
 };
 use crate::scenes::play::battleground::battleground::{BattleUnit, Battleground, Coalition};
 use crate::scenes::play::battleground::squad::{Formation, SquadRoute};
-use crate::scenes::play_old::map::Difficulty;
+use crate::prefabs::plane::ai::pilot_skill::Difficulty;
 use crate::ui::label;
 
 use super::{column, heading, name, row, Commands};

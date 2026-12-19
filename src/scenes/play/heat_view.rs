@@ -12,7 +12,7 @@ use pankarta_software::prelude::*;
 use pankarta_software::visuals::thick_lines::LineInstance;
 use pankarta_software::visuals::sdf_text::TextFrame;
 
-use crate::prefabs::missile::heat;
+use crate::prefabs::projectile::missile::heat;
 use crate::ui::HUD_FONT;
 
 pub const HEAT_LINES: &str = "heat_lines";

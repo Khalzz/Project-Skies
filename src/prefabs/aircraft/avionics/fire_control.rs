@@ -25,7 +25,7 @@
 
 use nalgebra::{UnitQuaternion, Vector3};
 
-use crate::prefabs::stores::weapon::Guidance;
+use crate::prefabs::projectile::spec::Guidance;
 
 /// Where the player's jet is and how it's moving.
 #[derive(Clone, Copy, Debug)]
@@ -120,7 +120,7 @@ impl FireControl {
     pub fn next_target(&mut self, own: &OwnShip, contacts: &[Contact], seeker: &Guidance) -> bool {
         let range = |contact: &&Contact| (contact.position - own.position).magnitude();
         let mut holdable: Vec<&Contact> = contacts.iter()
-            .filter(|contact| !contact.falling && range(contact) <= seeker.lock_range)
+            .filter(|contact| !contact.falling && range(contact) <= seeker.lock_range())
             .filter(|contact| own.boresight().angle(&(contact.position - own.position)).to_degrees() <= seeker.gimbal_limit_deg)
             .collect();
         holdable.sort_by(|a, b| range(a).total_cmp(&range(b)));
@@ -153,7 +153,7 @@ impl FireControl {
         let target = self.seeker_target.as_ref().and_then(|name| contacts.iter().find(|contact| contact.name == *name));
         let in_view = |contact: &&Contact| {
             let line_of_sight = contact.position - own.position;
-            boresight.angle(&line_of_sight).to_degrees() <= seeker.gimbal_limit_deg && line_of_sight.magnitude() <= seeker.lock_range
+            boresight.angle(&line_of_sight).to_degrees() <= seeker.gimbal_limit_deg && line_of_sight.magnitude() <= seeker.lock_range()
         };
         let target = target.filter(in_view);
         if target.is_none() {
@@ -224,7 +224,7 @@ pub const VERTICAL_SCAN_UP_DEG: f32 = 60.0;
 pub fn in_vertical_scan(own: &OwnShip, contacts: &[Contact], seeker: &Guidance) -> Option<String> {
     let range = |contact: &Contact| (contact.position - own.position).magnitude();
     contacts.iter()
-        .filter(|contact| !contact.falling && range(contact) <= seeker.lock_range)
+        .filter(|contact| !contact.falling && range(contact) <= seeker.lock_range())
         .filter(|contact| {
             let local = own.rotation.inverse() * (contact.position - own.position);
             let distance = local.magnitude().max(1e-3);
@@ -258,7 +258,7 @@ fn sweep(rest: Vector3<f32>, own: &OwnShip, phase: f32) -> Vector3<f32> {
 fn in_view_of(own: &OwnShip, contacts: &[Contact], seeker: &Guidance, look: Vector3<f32>, field_deg: f32) -> Option<String> {
     let range = |contact: &Contact| (contact.position - own.position).magnitude();
     contacts.iter()
-        .filter(|contact| !contact.falling && range(contact) <= seeker.lock_range)
+        .filter(|contact| !contact.falling && range(contact) <= seeker.lock_range())
         .filter(|contact| look.angle(&(contact.position - own.position)).to_degrees() <= field_deg)
         .min_by(|a, b| range(a).total_cmp(&range(b)))
         .map(|contact| contact.name.clone())
@@ -298,10 +298,10 @@ pub fn in_range(own: &OwnShip, target: &Contact, lock_range: f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::prefabs::stores::weapon::WeaponSpec;
+    use crate::prefabs::projectile::spec::ProjectileSpec;
 
     fn seeker() -> Guidance {
-        WeaponSpec::read("missiles/aim-9x").unwrap().guidance
+        ProjectileSpec::read("missiles/aim-9x").unwrap().guidance.unwrap()
     }
 
     fn own() -> OwnShip {

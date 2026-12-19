@@ -21,7 +21,8 @@ use pankarta_software::prelude::*;
 use pankarta_software::visuals::sdf_text::TextFrame;
 use pankarta_software::visuals::thick_lines::LineInstance;
 
-use super::airborne::{Picture, Refused};
+use super::airborne::Picture;
+use super::sensor::Refused;
 use super::{identity_color, Identity};
 use crate::ui::HUD_FONT;
 

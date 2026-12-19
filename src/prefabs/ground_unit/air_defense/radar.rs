@@ -1,10 +1,10 @@
 /*
-    A towed search radar, built after the AN/MPQ-64 Sentinel: a single axle trailer with an
+    A towed search radar: a single axle trailer with an
     electronics shelter, four outrigger legs and a turntable, with the rotating antenna on top.
 
     The antenna (array, IFF bar, back electronics, yoke) is its own "antenna" child node with one
     Model, so the whole head can be turned at once by changing that node's Transform3D (rotation
-    around Y spins it like the real one, 30 rpm). The trailer is the unit's own Model.
+    around Y spins it, 30 rpm). The trailer is the unit's own Model.
 */
 
 use nalgebra::{UnitQuaternion, Vector3};
@@ -19,18 +19,20 @@ use crate::scenes::play::battleground::battleground::Coalition;
 use super::super::utils;
 use super::super::Destroyed;
 use super::sam::link_line;
-use crate::prefabs::radar::{self, contacts::CONTACT_FADE, measure::{self, NoiseSpec}, scan::{self, Sweep}, ContactTable, SensorTrack};
-use rand::{rngs::StdRng, SeedableRng};
+use crate::prefabs::radar::{self, contacts::CONTACT_FADE, measure::NoiseSpec, scan::{Spin, Sweep}, Candidate, MountPose, RadarSensor, SensorSpec, SensorTrack};
 pub use crate::prefabs::radar::RADAR_GIZMOS;
+use crate::prefabs::radar::emitter::{painting, Emitter, ThreatState};
+use crate::prefabs::radar::rwr::GROUND_SEARCH;
 
 #[derive(Clone, Debug)]
 pub struct Radar {
     pub detection_range: f32,
     /// Draws the radar beam - where the antenna is looking, out to `detection_range`.
     pub debug: bool,
-    contacts: ContactTable,
-    /// Draws its measurements' noise.
-    rng: StdRng,
+    /// Its beam's detection: the contacts it holds (radar/sensor.rs).
+    sensor: RadarSensor,
+    /// The antenna going round (radar/scan.rs) - the antenna node is turned with it.
+    spin: Spin,
 }
 
 impl Radar {
@@ -38,14 +40,21 @@ impl Radar {
         Radar {
             detection_range,
             debug,
-            contacts: ContactTable::default(),
-            rng: StdRng::from_entropy(),
+            // The beam's as tall as the fan, so only its width sets the angle's error - up and down it's the narrow
+            // one too, the array's height. No notch: it looks up, with the sky behind what it sees
+            sensor: RadarSensor::new(SensorSpec {
+                range: detection_range,
+                beam: (BEAM_WIDTH.to_radians(), BEAM_WIDTH.to_radians()),
+                notch_speed: 0.0,
+                noise: NoiseSpec::default(),
+            }),
+            spin: Spin::new(ANTENNA_SPEED.to_radians(), (BEAM_WIDTH / 2.0).to_radians(), (0.0, BEAM_HEIGHT.to_radians())),
         }
     }
 
     /// Every contact it still holds (not lost) - for the units linked to it. `source` is its node id.
     pub fn tracks(&self, source: &str) -> Vec<SensorTrack> {
-        self.contacts.tracks(source)
+        self.sensor.tracks(source)
     }
 
     pub fn prefab(self, node: Node) -> Node {
@@ -83,75 +92,52 @@ impl Radar {
     /// Every moving body inside the radar's sensor that the beam swept over this frame is painted: a new contact the
     /// first time, identified by its IFF the second. A contact the beam comes round to and
     /// doesn't find pulses at where it was last seen, once a sweep, and is dropped after
-    /// `LOST_PULSES`. The beam is only `BEAM_WIDTH` wide and turns `step` (rad) a frame - more
-    /// than that at low frame rates - so it checks the whole slice it swept, not just where it
-    /// ended.
-    fn scan(&mut self, node: &Node, scene: &SceneAccess, physics: &PhysicsWorld, step: f32, delta_time: f32) {
-        self.contacts.age(delta_time);
-        let frame_time = 360.0 / ANTENNA_SPEED;
+    /// `LOST_PULSES`. The beam is only `BEAM_WIDTH` wide and turns a step a frame - more
+    /// than that at low frame rates - so it checks the whole slice it swept (`sweeps`, from its
+    /// `Spin`), not just where it ended.
+    fn scan(&mut self, node: &Node, scene: &SceneAccess, physics: &PhysicsWorld, sweeps: &[Sweep], delta_time: f32) {
+        self.sensor.age(delta_time);
+        let frame_time = self.spin.frame_time();
 
-        if let (Some((tip, rotation)), Some(unit)) = (
-            self.antenna_pose(node, scene),
-            node.get_property::<Transform3D>(),
-        ) {
-            // Which way the antenna points now, around the unit's Y axis (rad).
-            let forward = unit.rotation.inverse() * (rotation * Vector3::z());
-            let heading = forward.x.atan2(forward.z);
-            // The slice it turned through this frame: a thin fan from the horizon up to BEAM_HEIGHT
-            let sweep = Sweep {
-                az_from: heading - step,
-                az_to: heading,
-                el_low: 0.0,
-                el_high: BEAM_HEIGHT.to_radians(),
-                half_width: (BEAM_WIDTH / 2.0).to_radians(),
-            };
+        let (Some((tip, _)), Some(unit)) = (self.antenna_pose(node, scene), node.get_property::<Transform3D>()) else {
+            return;
+        };
 
-            // Whatever has a body inside the sensor's sphere: only moving ones (dynamic), so
-            // the ground, the island and other units' sensors aren't contacts
-            for id in physics.inside(&child_id(&node.id, "sensor")) {
-                if id == node.id {
-                    continue;
-                }
-                // A jet down on the ground or in the sea: a wreck lying there, not a contact
-                let down = scene
+        // Whatever has a body inside the sensor's sphere: only moving ones (dynamic), so
+        // the ground, the island and other units' sensors aren't contacts
+        let candidates: Vec<Candidate> = physics
+            .inside(&child_id(&node.id, "sensor"))
+            .into_iter()
+            .filter(|id| *id != node.id)
+            // A jet down on the ground or in the sea: a wreck lying there, not a contact
+            .filter(|id| {
+                !scene
                     .get_node(id)
                     .and_then(|other| other.get_behavior::<crate::prefabs::aircraft::aircraft::Aircraft>())
-                    .is_some_and(|aircraft| aircraft.damage.down());
-                if down {
-                    continue;
-                }
-                let Some((position, velocity)) = physics
+                    .is_some_and(|aircraft| aircraft.damage.down())
+            })
+            .filter_map(|id| {
+                physics
                     .body(id)
                     .filter(|body| body.is_dynamic())
-                    .map(|body| (*body.translation(), *body.linvel()))
-                else {
-                    continue;
-                };
-                // Where the plane is from the antenna, in the unit's own frame.
-                let offset = unit.rotation.inverse() * (position - tip);
-                if offset.norm() > self.detection_range {
-                    continue;
-                }
-                let (az, el) = scan::angles(offset);
-                if !sweep.covers(az, el) {
-                    continue;
-                }
-                // The ground, a building, another unit between the antenna and it hides it
-                if !radar::line_of_sight(physics, tip, position, &node.id, id) {
-                    continue;
-                }
-                // What the echo says, never exactly where it is (the beam's as tall as the fan, so only
-                // its width sets the angle's error - up and down it's the narrow one too, the array's height)
-                let beam = (BEAM_WIDTH.to_radians(), BEAM_WIDTH.to_radians());
-                let seen = measure::measure(&mut self.rng, &NoiseSpec::default(), beam, tip, Vector3::zeros(), position, velocity);
-                // Its IFF answers with its team - none: it doesn't answer, still unknown
-                self.contacts.paint(id, seen, frame_time, || {
-                    scene.get_node(id).and_then(|other| other.get_property::<Coalition>()).copied()
-                });
-            }
-        }
+                    .map(|body| Candidate { id: id.to_string(), position: *body.translation(), velocity: *body.linvel() })
+            })
+            .collect();
 
-        self.contacts.pulse(frame_time);
+        // Angles round the unit's own frame, the antenna standing still
+        let mount = MountPose { position: tip, rotation: unit.rotation, velocity: Vector3::zeros() };
+        self.sensor.detect(
+            mount,
+            sweeps,
+            frame_time,
+            &node.id,
+            &candidates,
+            0.0,
+            // The ground, a building, another unit between the antenna and it hides it
+            |candidate| !radar::line_of_sight(physics, tip, candidate.position, &node.id, &candidate.id),
+            // Its IFF answers with its team - none: it doesn't answer, still unknown
+            |id| scene.get_node(id).and_then(|other| other.get_property::<Coalition>()).copied(),
+        );
     }
 
     /// The array's center, and which way the antenna is turned - the unit, then the antenna's
@@ -177,7 +163,7 @@ impl Radar {
         let Some((tip, _)) = self.antenna_pose(node, scene) else {
             return;
         };
-        for (_, contact) in self.contacts.iter() {
+        for (_, contact) in self.sensor.contacts().iter() {
             let opacity = 1.0 - contact.since_flash / CONTACT_FADE;
             if opacity <= 0.0 {
                 continue;
@@ -225,6 +211,21 @@ impl Radar {
         ] {
             link_line(app, RADAR_GIZMOS, tip, far(side, up.to_radians()), orange, BEAM_LINE_WIDTH);
         }
+    }
+}
+
+// What an RWR hears of it (radar/emitter.rs): a search radar, its beam coming round
+impl Emitter for Radar {
+    fn signal(&self) -> String {
+        GROUND_SEARCH.to_owned()
+    }
+
+    fn airborne(&self) -> bool {
+        false
+    }
+
+    fn on(&self, own: &str, source: &str) -> Option<ThreatState> {
+        painting(&self.tracks(source), own).then_some(ThreatState::Search)
     }
 }
 
@@ -451,17 +452,20 @@ const BEAM_LINE_WIDTH: f32 = 2.0;
 impl Behavior for Radar {
     // Where each contact was last seen is a place in the world: it moves with the floating origin
     fn on_origin_shift(&mut self, _node: &mut Node, _scene: &mut SceneAccess, _app: &mut App, shift: Vector3<f32>) {
-        self.contacts.shift(shift);
+        self.sensor.shift(shift);
     }
 
     fn update(&mut self, node: &mut Node, scene: &mut SceneAccess, app: &mut App) {
         let _timed = pankarta_software::core::tooling::profile::scope("radar update");
         // Destroyed: no more sweeping or seeing
         if node.get_property::<Destroyed>().is_some() {
-            self.contacts.clear();
+            self.sensor.clear();
             return;
         }
-        let step = (ANTENNA_SPEED * app.time.delta_time).to_radians();
+        // The antenna turns on, and the node with it - the same step round its Y (the yaw's applied before the lean)
+        let before = self.spin.heading;
+        let sweeps = self.spin.advance(app.time.delta_time);
+        let step = self.spin.heading - before;
         if let Some(antenna) = scene.child_mut(&node.id, "antenna") {
             if let Some(parent) = antenna.get_property_mut::<Parent>() {
                 parent.local.rotation = UnitQuaternion::from_axis_angle(&Vector3::y_axis(), step)
@@ -469,7 +473,7 @@ impl Behavior for Radar {
             }
         }
 
-        self.scan(node, scene, &app.physics, step, app.time.delta_time);
+        self.scan(node, scene, &app.physics, &sweeps, app.time.delta_time);
 
         if self.debug {
             self.draw_beam(node, scene, app);

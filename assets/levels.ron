@@ -1,7 +1,6 @@
 // Which levels show up in the Play screen's list, and in what order - see
 // main_menu::ui's play_select_ui/show_level, the only reader. `scene` must
-// match a name registered via SceneManager::create_scene in main.rs ("play",
-// or the old "playing", which loads assets/scenes/test_chamber); `id` is this list's own stable key (UI node paths,
+// match a name registered via SceneManager::create_scene in main.rs ("play"); `id` is this list's own stable key (UI node paths,
 // SELECTED_LEVEL) and doesn't have to match `scene`.
 //
 // mission_title/location/mission_date are separate from name/description

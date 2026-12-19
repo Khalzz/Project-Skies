@@ -15,7 +15,7 @@ use crate::prefabs::{
     aircraft::autopilot::autopilot::{Autopilot, Speed},
     ground_unit::{self, GroundUnit},
 };
-use crate::scenes::play_old::map::Difficulty;
+use crate::prefabs::plane::ai::pilot_skill::Difficulty;
 
 use super::squad::{self, Formation, Squad, SquadRoute};
 

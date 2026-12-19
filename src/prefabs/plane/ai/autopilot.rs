@@ -36,7 +36,7 @@
 
 use nalgebra::{UnitQuaternion, Vector3};
 
-use crate::scenes::play_old::map::Difficulty;
+use crate::prefabs::plane::ai::pilot_skill::Difficulty;
 
 use super::super::controls::PlaneControls;
 use super::super::flight_data::FlightData;

@@ -32,6 +32,7 @@ pub struct Avionics {
     pub weapons: Weapons,
     // The multifunction displays (mfd/), from the plane's mfd.ron - none: it has no screens
     pub mfds: Option<Mfds>,
+    pub rwr: Option<crate::prefabs::radar::rwr::Rwr>, // the radar warning receiver, from the plane's rwr.ron
 }
 
 impl Avionics {
@@ -46,6 +47,7 @@ impl Avionics {
             gear_handle: GearHandle::new(GearLever::Down),
             weapons: Weapons::new(),
             mfds: None,
+            rwr: None,
         }
     }
 
@@ -53,11 +55,13 @@ impl Avionics {
         With the displays the plane's `hud.ron` defines. One that doesn't load or check leaves the plane without
         them, and says why. The HUD's glass is the mesh on the node its display names, in `model` (inside the assets
         folder) at `scale`; without one (or a model that doesn't have it) the glass stays as the preset measured it.
-        Its screens too, from its `mfd.ron` (see mfd/), their glass found in the same model.
+        Its screens too, from its `mfd.ron` (see mfd/), their glass found in the same model; and its radar warning
+        receiver's threat table, its `rwr.ron` (see radar::rwr).
     */
     pub fn with_displays(mut self, plane: &str, model: &str, scale: f32) -> Avionics {
         self.displays = DisplaySet::load(plane).map_err(|error| eprintln!("{error}")).ok();
         self.mfds = Mfds::load(plane, model);
+        self.rwr = crate::prefabs::radar::rwr::Rwr::load(plane);
         let node = self.displays.as_ref().and_then(|set| match &set.displays.get("hud")?.mount {
             MountSpec::Glass { node, .. } => node.clone(),
             _ => None,

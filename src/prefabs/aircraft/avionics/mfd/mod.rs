@@ -26,6 +26,7 @@ pub mod hsd;
 pub mod plan;
 pub mod pages;
 pub mod present;
+pub mod rwr;
 pub mod spec;
 pub mod wpns;
 
@@ -42,6 +43,8 @@ use crate::prefabs::radar::airborne::Picture;
 const HSD_CURSOR_SPEED: f32 = 0.9;
 /// The frame round the screen worked: how far out from the middle (page units).
 const WORKED_FRAME: f32 = 0.985;
+/// How square to the pilot a face of a screen's glass has to be to be its front (its normal's share along +z).
+const FACING_THE_PILOT: f32 = 0.7;
 /// What the DMS's four ways are, in the input settings.
 const DMS: [&str; 4] = ["dms_up", "dms_down", "dms_left", "dms_right"];
 use spec::{MfdSpec, ScreenSpec};
@@ -92,6 +95,23 @@ pub fn uv_map(vertices: &[(Vector3<f32>, [f32; 2])]) -> Option<UvMap> {
     Some([[x.x, x.y, x.z], [y.x, y.y, y.z]])
 }
 
+/// Of a screen's glass, the face toward the pilot (its normal along the jet's +z, back from the nose): a screen
+/// modelled as a box (a panel with sides and a back) shows its page on its front, not stretched over all of it.
+/// A flat pane, or a mesh without normals, as it is.
+fn facing_the_pilot(glass: &crate::ext::mesh_data::Part) -> Vec<(Vector3<f32>, [f32; 2])> {
+    if glass.normals.len() != glass.vertices.len() {
+        return glass.vertices.clone();
+    }
+    let front: Vec<(Vector3<f32>, [f32; 2])> = glass
+        .vertices
+        .iter()
+        .zip(&glass.normals)
+        .filter(|(_, normal)| normal.z > FACING_THE_PILOT)
+        .map(|(vertex, _)| *vertex)
+        .collect();
+    if front.len() >= 3 { front } else { glass.vertices.clone() }
+}
+
 /// The jet's screens.
 pub struct Mfds {
     screens: Vec<Screen>,
@@ -119,7 +139,7 @@ impl Mfds {
                         let glass = crate::ext::mesh_data::part_with_material(&path, &screen.node, material)
                             .map_err(|error| eprintln!("MFD \"{}\": {error}", screen.name))
                             .ok()?;
-                        let map = uv_map(&glass.vertices).unwrap_or_else(|| {
+                        let map = uv_map(&facing_the_pilot(&glass)).unwrap_or_else(|| {
                             eprintln!("MFD \"{}\": its glass isn't a flat pane with texture coordinates - shown as its texture lies", screen.name);
                             STRAIGHT
                         });
@@ -166,7 +186,10 @@ impl Mfds {
             self.worked = None;
         }
         if down {
-            self.worked = Some(self.worked.map_or(0, |worked| (worked + 1) % self.screens.len()));
+            // The next screen the DMS can work, round from the one worked (none: from the first)
+            let count = self.screens.len();
+            let start = self.worked.map_or(0, |worked| worked + 1);
+            self.worked = (0..count).map(|step| (start + step) % count).find(|&index| self.screens[index].spec.selectable);
         }
         let Some(screen) = self.worked.and_then(|worked| self.screens.get_mut(worked)) else { return };
         let count = screen.pages.len().max(1);
@@ -249,8 +272,11 @@ impl Mfds {
             if let Some(page) = screen.pages.get(screen.page) {
                 page.draw(&inputs, &mut canvas);
             }
-            let labels: Vec<&str> = screen.pages.iter().map(|page| page.label()).collect();
-            pages::draw_frame(&labels, screen.page, &mut canvas);
+            // The pages' labels - none on a screen with only the one
+            if screen.pages.len() > 1 {
+                let labels: Vec<&str> = screen.pages.iter().map(|page| page.label()).collect();
+                pages::draw_frame(&labels, screen.page, &mut canvas);
+            }
             // The screen worked: framed all round its edge
             if self.worked == Some(slot) {
                 let edge = WORKED_FRAME;
@@ -309,7 +335,23 @@ mod tests {
         let spec = MfdSpec::load("f16").unwrap().unwrap();
         let mfds = Mfds::new(spec, "planes/f16/model/f16.glb");
         let parts: Vec<&str> = mfds.screens.iter().map(|screen| screen.part.as_str()).collect();
-        assert_eq!(parts, ["mfd-l#prim20", "mfd-r#prim20"]);
+        assert_eq!(parts, ["mfd-l#prim20", "mfd-r#prim20", "rwr"]);
+    }
+
+    #[test]
+    fn the_rwrs_box_shows_its_page_on_its_face_toward_the_pilot() {
+        let path = pankarta_software::asset_manager::asset_path("planes/f16/model/f16.glb");
+        let glass = crate::ext::mesh_data::part_with_material(&path, "rwr", "TestPanel.003").unwrap();
+        let front = facing_the_pilot(&glass);
+        assert_eq!(front.len(), 4, "a box: only its front face");
+        let map = uv_map(&front).unwrap();
+        // Its front's corners land on the page's corners
+        for (_, [u, v]) in &front {
+            let apply = |row: [f32; 3]| row[0] * u + row[1] * v + row[2];
+            let (x, y) = (apply(map[0]), apply(map[1]));
+            assert!(x.abs() < 0.01 || (x - 1.0).abs() < 0.01, "x {x}");
+            assert!(y.abs() < 0.01 || (y - 1.0).abs() < 0.01, "y {y}");
+        }
     }
 
     #[test]

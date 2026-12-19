@@ -31,7 +31,7 @@ use crate::prefabs::radar::AircraftRadar;
 use crate::prefabs::aircraft::armament::{Armament, Countermeasures, Dispenser, Gun};
 use crate::prefabs::loadout::{Hardpoint, Loadout, Mount};
 use crate::prefabs::stores::StoreCategory;
-use crate::prefabs::missile::fuze::FuzeCollider;
+use crate::prefabs::projectile::missile::fuze::FuzeCollider;
 use crate::prefabs::aircraft::vapor::Vapor;
 use crate::prefabs::camera::camera_view::{CameraView, Cameras};
 

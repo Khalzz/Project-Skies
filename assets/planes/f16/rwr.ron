@@ -1,0 +1,49 @@
+// The F-16's radar warning receiver (see src/prefabs/radar/rwr.rs): what it knows of the radars that can see it.
+// Gameplay values - not a real threat library.
+//
+// `threats`: each emitter it knows, by the name its signal goes by - what carries it, not the radar (an aircraft's
+// `emitter` in its plane's radar.ron; "ground-search" a ground search radar, "sam" a SAM's fire control, "missile"
+// a radar missile whose launcher it can't hear). Each with the `symbol` the scope shows and its `lethality` (0..1): the more lethal,
+// the nearer the scope's middle it sits (0.5 and up: the middle ring, under it the outer; a track or a launch is
+// always on the inner one), and the most dangerous one is diamonded. `unknown` is what one it doesn't know shows.
+// A symbol is 2 characters at most.
+// Each can have a `tone`: its pitch (Hz) and pulses a second - how it's told by ear (left out: `unknown`'s).
+(
+    // How long a radar stays on the scope after its beam was last on the jet (s) - a search radar's comes round
+    // once a scan
+    persist: 6.0,
+    // How long a radar is new after it's first heard (s): its symbol flashes
+    new_time: 3.0,
+    // A radar heard again less than this (s) after it was last heard isn't new again (no chirp, no flashing)
+    renew: 30.0,
+    // At most this many on the scope, the ones that matter most
+    max_shown: 12,
+    threats: {
+        "f16": (symbol: "16", lethality: 0.6, tone: Some((hz: 1200.0, pulse_hz: 14.0))),
+        // A slow, low search radar
+        "ground-search": (symbol: "R", lethality: 0.2, tone: Some((hz: 600.0, pulse_hz: 5.0))),
+        "sam": (symbol: "SA", lethality: 0.9, tone: Some((hz: 900.0, pulse_hz: 20.0))),
+        "missile": (symbol: "M", lethality: 1.0, tone: Some((hz: 1800.0, pulse_hz: 25.0))),
+    },
+    unknown: (symbol: "U", lethality: 0.3, tone: Some((hz: 1000.0, pulse_hz: 10.0))),
+    // How it sounds: generated tones (see rwr.rs)
+    sound: (
+        // How loud, 0..1
+        volume: 0.3,
+        // Of the threats with something to say (new, tracking, launching), how many are heard at once - the ones
+        // that matter most; those after the first this loud of it. A radar only searching, announced, is silent
+        voices: 1,
+        others: 0.6,
+        // A new radar: after its chirp, its own pulses this long (s), sounding this share of each
+        new_burst: 1.0,
+        search_duty: 0.4,
+        // A track: its pulses without a break, sounding this share of each
+        track_duty: 0.6,
+        // A launch, until it's over: high beeps of one pitch (Hz), this many a second - or instead a warble,
+        // two pitches back and forth: Warble(low: 800.0, high: 1600.0, rate: 8.0)
+        launch: Beeps(hz: 2500.0, rate: 10.0),
+        // A new threat's chirp, in the air (high) and on the ground (low): pitch (Hz), pulses a second, how long (s)
+        new_air_chirp: (3000.0, 16.0, 0.4),
+        new_ground_chirp: (500.0, 16.0, 0.4),
+    ),
+)

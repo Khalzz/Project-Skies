@@ -1,0 +1,84 @@
+// Gameplay values - not real performance data.
+(
+  model: (
+    model: "aim-120c.glb", // The engine loads .glb
+    scale: 3.66, // The model is 1 m long - scaled to 3.66 m
+    double_sided: ["fire"], // Meshes drawn without backface culling - the plume, like the F-16's afterburner
+    // The game's nose is +Z; Blender's +Y exports as -Z, so a model built
+    // pointing +Y comes out backwards - this turns it round (degrees about
+    // X, Y, Z).
+    rotation: (0.0, 180.0, 0.0),
+  ),
+  physics: (
+    rigidbody: (
+      is_static: false,
+      mass: 161.5, // At launch, propellant included - it gets lighter as the motor burns
+      center_of_mass: (0.0, 0.0, 0.0),
+      initial_velocity: (0.0, 0.0, 0.0), // Launched at its aircraft's velocity
+    ),
+    colliders: [
+      // The body tube: 178 mm across, 3.66 m nose to tail.
+      Cuboid(half_extents: (0.089, 0.089, 1.83), position: (0.0, 0.0, 0.0)),
+    ],
+  ),
+  // The rocket motor - the weapon's "engine": thrust phases one after another
+  // from launch (boost, then sustain...), propellant burnt off evenly over
+  // them. A hard ~3 s boost, then a long sustain.
+  motor: (
+    phases: [
+      (duration: 3.0, thrust: 22000.0), // boost - seconds, newtons
+      (duration: 5.0, thrust: 11000.0), // sustain
+    ],
+    propellant_mass: 50.0, // kg
+  ),
+  // How it flies: drag on the body tube by Mach, and the G it can pull -
+  // max_g from max_g_speed (m/s) up; slower, it falls with speed².
+  aero: (
+    diameter: 0.178, // meters - the cross-section drag acts on
+    drag: [
+      (mach: 0.0, cd: 0.30),
+      (mach: 0.8, cd: 0.33),
+      (mach: 1.1, cd: 0.55), // peaks through the sound barrier
+      (mach: 1.5, cd: 0.48),
+      (mach: 2.5, cd: 0.36),
+      (mach: 4.0, cd: 0.28),
+    ],
+    max_g: 40.0, // fins only, no thrust vectoring - less agile than the AIM-9X, but it keeps its energy
+    max_g_speed: 700.0,
+  ),
+  // How it homes - left out, it's unguided. The seeker last: InfraRed, ActiveRadar or SemiActiveRadar, each
+  // with its own settings.
+  guidance: (
+    gimbal_limit_deg: 60.0, // how far off its nose it can look - a radar dish, narrower than an imaging IR seeker
+    navigation_constant: 4.0, // proportional navigation gain - 3 to 5
+    guidance_delay: 0.5, // seconds before it turns - clearing the aircraft
+    // No turnaround: without thrust vectoring it can't swing round onto a target behind it.
+    seeker: ActiveRadar((
+      lock_range: 80000.0, // meters
+    )),
+  ),
+  // When it goes off: this close to the target (proximity
+  // fuze), armed after arm_delay, self-destructs after max_flight_time (s).
+  fuze: (
+    collider_proximity: true,
+    proximity_radius: 12.0,
+    arm_delay: 1.0,
+    max_flight_time: 90.0,
+  ),
+  // How long the trigger is held before it leaves the rail (s).
+  hold_to_launch: 0.5,
+  // Hung on a hardpoint (see prefabs::loadout): what hardpoints can ask for, its drag while carried
+  // (m²: drag coefficient x area, its rail included) and how far under the hardpoint its center line is (m).
+  carried: (
+    tags: ["air-to-air", "aim-120", "radar"],
+    drag_area: 0.035,
+    hang: 0.15,
+  ),
+  // The warhead: its mass and what its blast does.
+  warhead: (
+    mass: 20.5, // kg
+    lethal_radius: 14.0, // meters - damage falls to nothing here; a pilot this close is killed
+    damage: 100.0, // HP removed where the blast touches a surface
+    impulse: 60000.0, // N·s where it touches - about 5 m/s on a 12 t jet, less farther out
+  ),
+)
